@@ -13,7 +13,6 @@
     "test:e2e": "pnpm --filter @seatlock/api test:e2e",
     "test:invariants": "pnpm --filter @seatlock/api test:invariants",
     "seed": "pnpm --filter @seatlock/api seed",
-    "reconcile": "pnpm --filter @seatlock/api reconcile",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "health": "node scripts/health.mjs"

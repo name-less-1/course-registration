@@ -1,8 +1,7 @@
 {
   "name": "@seatlock/api",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "SeatLock API — seat-claim strategies (V0/V1/V1b/V2), invariants, metrics",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {

@@ -127,8 +127,11 @@ The burst rows are the evidence.
    *offered simultaneity* alongside rate.
 3. **V0 leaks a seat even when the index saves it.** On the duplicate-key path
    the `$inc` has already run before the insert fails, so the counter drifts
-   above the row count. Invisible here (distinct students), but it is the same
-   class of leak V1b must compensate for (README §5, V1b).
+   above the row count. Measured once the idempotency invariant existed: fire
+   one key 50× at a 50-seat section and V0 leaves **1 row with
+   `seatsBooked: 50`** — 49 phantom seats, no error surfaced to anyone. This is
+   the same class of leak V1b must compensate for (README §5, V1b), and the
+   reason V1 keeps the `$inc` and the insert inside one transaction.
 4. **The unique index is not a safety net for oversell.** It enforces
    *one row per student per section*, not *active ≤ capacity*. Two different
    students can both win the same seat.

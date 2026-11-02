@@ -74,10 +74,10 @@ assertion edited:
 
 Raw: [`evidence/v1-invariants.txt`](./evidence/v1-invariants.txt).
 
-The idempotency case is worth calling out because V0 answers the same request five different
-ways. V0 increments before it inserts, so 49 duplicate-key aborts leave 49 phantom seats:
-the earlier V0 probe showed exactly this — one registration row, `seatsBooked: 2` (V0 report,
-§3). V1 rolls those increments back because they were in the same transaction.
+The idempotency case is worth calling out because V0 answers the same request 49 times out of 50
+with a `409` while still charging the seat. Measured directly: V0, one key fired 50×, leaves
+**one row and `seatsBooked: 50`**. V1 leaves one row and `seatsBooked: 1`, because the increments
+that aborted were in the same transaction as the insert that failed.
 
 ## 4. What correctness costs
 

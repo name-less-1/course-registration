@@ -104,6 +104,7 @@ async function claim(
   token: string,
   sectionId: string,
   stats: { retries: number },
+  idempotencyKey?: string,
 ): Promise<number> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -113,7 +114,10 @@ async function claim(
           "content-type": "application/json",
           authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ sectionId }),
+        body: JSON.stringify({
+          sectionId,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+        }),
       });
       // Drain so the socket is reusable; the status is all we need.
       await res.arrayBuffer();
@@ -217,5 +221,41 @@ describe(`invariants (${strategy})`, () => {
 
     expectInvariants(observed, 50);
     expect(observed.seatsBooked).toBe(50);
+  });
+
+  it("idempotency: one key fired 50x → one row, one seat, same answer", async () => {
+    const sectionId = await makeSection(50);
+    const token = tokenFor(new Types.ObjectId().toHexString());
+    const idempotencyKey = new Types.ObjectId().toHexString();
+    const stats = { retries: 0 };
+
+    const statuses = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        claim(token, sectionId, stats, idempotencyKey),
+      ),
+    );
+
+    const section = await sections.findById(sectionId).lean();
+    const rows = await registrations
+      .find({ sectionId: new Types.ObjectId(sectionId), status: "active" })
+      .lean();
+
+    const observed = {
+      requests: statuses.length,
+      created: statuses.filter((s) => s === 201).length,
+      conflict: statuses.filter((s) => s === 409).length,
+      other: statuses.filter((s) => s !== 201 && s !== 409).length,
+      retries: stats.retries,
+      rows: rows.length,
+      seatsBooked: section.seatsBooked,
+    };
+    // eslint-disable-next-line no-console
+    console.log("idempotency", observed);
+
+    // A replay is not a conflict: the caller asked the same question twice.
+    expect(observed.created).toBe(50);
+    expect(observed.rows).toBe(1);
+    // The counter must not be inflated by the 49 replays that were rolled back.
+    expect(observed.seatsBooked).toBe(1);
   });
 });

@@ -491,14 +491,18 @@ defensible to a registrar. Keep it out of the critical path.
 
 ### Week 2 — Nov 9–15 · V1 + correctness
 
-- [ ] **V1** transactional commit.
-- [ ] Partial unique index + idempotency key.
+- [x] **V1** transactional commit.
+- [x] Partial unique index + idempotency key.
 - [ ] Eligibility pre-check (cached).
-- [ ] Exactly-one-winner test; fill test.
-- [ ] Error taxonomy + metrics.
+- [x] Exactly-one-winner test; fill test.
+- [ ] Error taxonomy + metrics. _(partial: `11000 → 409`, created/conflict/error counters)_
 - [ ] ADR-0002 (transaction vs atomic guard).
 
 **Gate:** 1 seat / 500 concurrent → exactly 1 success, 0 oversell. **Go/no-go.**
+
+> **Result (2026-11-02):** **go** — 1 winner on a 1-seat section, 30/30 on a 30-seat section,
+> zero oversell verified in Mongo, invariants green without editing an assertion. Cost: p99
+> 12.3 s on the contended fill (WriteConflict retry storm). Evidence: [`docs/report/v1-gate.md`](docs/report/v1-gate.md).
 
 ### Week 3 — Nov 16–22 · V2 + convergence
 

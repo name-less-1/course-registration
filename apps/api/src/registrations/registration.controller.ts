@@ -33,7 +33,11 @@ export class RegistrationController {
   @HttpCode(201)
   async register(@CurrentUser() user: AuthedUser, @Body() body: unknown) {
     const dto = registerBodySchema.parse(body);
-    return this.registrationService.claim(user.sub, dto.sectionId);
+    return this.registrationService.claim(
+      user.sub,
+      dto.sectionId,
+      dto.idempotencyKey,
+    );
   }
 
   @Get("mine")

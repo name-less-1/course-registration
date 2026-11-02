@@ -1,0 +1,61 @@
+﻿pnpm.exe : $ jest --config ./test/jest-e2e.json --runInBand --colors=false
+At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ jest --config... --colors=false:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  console.log
+    exactly-one-winner {
+      capacity: 1,
+      students: 300,
+      created: 1,
+      conflict: 299,
+      other: 0,
+      retries: 80,
+      active: 1,
+      seatsBooked: 1,
+      oversell: 0
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:210:13)
+
+  console.log
+    fill {
+      capacity: 50,
+      students: 300,
+      created: 50,
+      conflict: 250,
+      other: 0,
+      retries: 0,
+      active: 50,
+      seatsBooked: 50,
+      oversell: 0
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:220:13)
+
+  console.log
+    idempotency {
+      requests: 50,
+      created: 50,
+      conflict: 0,
+      other: 0,
+      retries: 0,
+      rows: 1,
+      seatsBooked: 1
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:253:13)
+
+PASS test/invariants.e2e-spec.ts (24.769 s)
+  invariants (v1)
+    ΓêÜ exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success (1705 ms)
+    ΓêÜ fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell (16955 ms)
+    ΓêÜ idempotency: one key fired 50x ΓåÆ one row, one seat, same answer (894 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+Snapshots:   0 total
+Time:        25.133 s, estimated 28 s
+Ran all test suites.

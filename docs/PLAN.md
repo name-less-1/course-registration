@@ -6,6 +6,10 @@
 > Solo · ~4 weeks · JavaScript/TypeScript
 > Status: **plan → implementation**
 
+> **This file is the authoritative plan.** It used to be the repo's `README.md`; the
+> GitHub-facing overview now lives at the repo root. When code comments or ADRs say
+> "README §N", they mean a section of this document.
+
 ---
 
 ## Contents

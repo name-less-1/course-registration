@@ -55,6 +55,12 @@ export class RegistrationService {
           );
       }
     } catch (err) {
+      // The (studentId, sectionId) unique index is the last line of defence. Surface it
+      // as 409, not 500 — a duplicate is a client-visible outcome, not a server fault.
+      if ((err as { code?: number })?.code === 11000) {
+        this.metrics.count("conflict");
+        throw new ConflictException("already registered for this section");
+      }
       this.metrics.count(err instanceof ConflictException ? "conflict" : "error");
       throw err;
     }

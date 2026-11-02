@@ -8,13 +8,13 @@ export class Schedule {
   @Prop({ type: [String], default: [] })
   days: string[];
 
-  @Prop()
+  @Prop({ type: String })
   start?: string;
 
-  @Prop()
+  @Prop({ type: String })
   end?: string;
 
-  @Prop()
+  @Prop({ type: String })
   room?: string;
 }
 
@@ -22,30 +22,30 @@ export const ScheduleSchema = SchemaFactory.createForClass(Schedule);
 
 @Schema({ timestamps: true, collection: "sections" })
 export class Section {
-  @Prop({ required: true, type: Types.ObjectId, ref: "Course" })
+  @Prop({ type: Types.ObjectId, ref: "Course", required: true })
   courseId: Types.ObjectId;
 
-  @Prop({ required: true, type: Types.ObjectId, ref: "Term" })
+  @Prop({ type: Types.ObjectId, ref: "Term", required: true })
   termId: Types.ObjectId;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   instructor: string;
 
   @Prop({ type: ScheduleSchema, default: () => ({}) })
   schedule: Schedule;
 
-  @Prop({ required: true, min: 0 })
+  @Prop({ type: Number, required: true, min: 0 })
   capacity: number;
 
   /**
    * V0 reads this field and V1/V1b maintain it. From V2 onward the authoritative
    * occupancy is countDocuments(registrations active) — this stays a denormalised cache.
    */
-  @Prop({ required: true, default: 0, min: 0 })
+  @Prop({ type: Number, required: true, default: 0, min: 0 })
   seatsBooked: number;
 
   /** Marks the 5% hot sections of the seed (README §7.1 80/20 skew). */
-  @Prop({ default: false })
+  @Prop({ type: Boolean, default: false })
   hot: boolean;
 }
 

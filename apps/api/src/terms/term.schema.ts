@@ -5,13 +5,13 @@ export type TermDocument = HydratedDocument<Term>;
 
 @Schema({ timestamps: true, collection: "terms" })
 export class Term {
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   name: string;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   registrationOpensAt: Date;
 
-  @Prop({ required: true })
+  @Prop({ type: Date, required: true })
   registrationClosesAt: Date;
 }
 

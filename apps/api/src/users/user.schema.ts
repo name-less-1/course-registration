@@ -6,21 +6,21 @@ export type UserDocument = HydratedDocument<User>;
 
 @Schema({ timestamps: true, collection: "users" })
 export class User {
-  @Prop({ required: true, unique: true, lowercase: true, trim: true })
+  @Prop({ type: String, required: true, unique: true, lowercase: true, trim: true })
   email: string;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   passwordHash: string;
 
-  @Prop({ required: true, enum: ROLES, default: "student" })
+  @Prop({ type: String, required: true, enum: ROLES, default: "student" })
   role: Role;
 
   /** University student number; absent for registrar/admin accounts. */
-  @Prop()
+  @Prop({ type: String })
   studentId?: string;
 
   /** Priority tier for the elective lottery (README §9); higher tier wins first. */
-  @Prop({ default: 0 })
+  @Prop({ type: Number, default: 0 })
   priorityTier: number;
 }
 

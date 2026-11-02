@@ -25,16 +25,32 @@ if (!SECTION_ID) {
 }
 
 export const options = {
-  scenarios: {
-    herd: {
-      executor: "constant-arrival-rate",
-      rate: RATE,
-      timeUnit: "1s",
-      duration: DURATION,
-      preAllocatedVUs: Math.min(STUDENTS, 500),
-      maxVUs: STUDENTS,
-    },
-  },
+  // k6 only computes declared percentiles; p(99) is the headline metric (README §7.3).
+  summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
+  // Logging in STUDENTS accounts one-by-one dominates setup time.
+  setupTimeout: "5m",
+  scenarios:
+    __ENV.MODE === "rate"
+      ? {
+          herd: {
+            executor: "constant-arrival-rate",
+            rate: RATE,
+            timeUnit: "1s",
+            duration: DURATION,
+            preAllocatedVUs: Math.min(STUDENTS, 500),
+            maxVUs: STUDENTS,
+          },
+        }
+      : {
+          // Burst: every student fires at t=0. This is what actually exposes
+          // read-check-write races — a steady rate gives V0 time to serialise.
+          herd: {
+            executor: "per-vu-iterations",
+            vus: STUDENTS,
+            iterations: 1,
+            maxDuration: "2m",
+          },
+        },
   thresholds: {
     http_req_duration: ["p(99)<3000"],
   },
@@ -91,16 +107,19 @@ export function handleSummary(data) {
   const c = data.metrics.register_created?.values?.count ?? 0;
   const k = data.metrics.register_conflict?.values?.count ?? 0;
   const o = data.metrics.register_other?.values?.count ?? 0;
+  const v = data.metrics.http_req_duration?.values ?? {};
   const summary = {
     sectionId: SECTION_ID,
     students: STUDENTS,
     created: c,
     conflict: k,
     other: o,
-    p99_ms: data.metrics.http_req_duration?.values?.["p(99)"],
+    p50_ms: v.med,
+    p95_ms: v["p(95)"],
+    p99_ms: v["p(99)"],
   };
   return {
     [`load/results/herd-${stamp}.json`]: JSON.stringify(summary, null, 2),
-    stdout: `\ncreated=${c} conflict=${k} other=${o}\n`,
+    stdout: `\ncreated=${c} conflict=${k} other=${o} p50=${v.med} p99=${v["p(99)"]}\n`,
   };
 }

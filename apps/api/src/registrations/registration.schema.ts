@@ -6,20 +6,20 @@ export type RegistrationDocument = HydratedDocument<Registration>;
 
 @Schema({ timestamps: true, collection: "registrations" })
 export class Registration {
-  @Prop({ required: true, type: Types.ObjectId, ref: "User" })
+  @Prop({ type: Types.ObjectId, ref: "User", required: true })
   studentId: Types.ObjectId;
 
-  @Prop({ required: true, type: Types.ObjectId, ref: "Section" })
+  @Prop({ type: Types.ObjectId, ref: "Section", required: true })
   sectionId: Types.ObjectId;
 
-  @Prop({ required: true, type: Types.ObjectId, ref: "Term" })
+  @Prop({ type: Types.ObjectId, ref: "Term", required: true })
   termId: Types.ObjectId;
 
-  @Prop({ required: true, enum: REGISTRATION_STATUSES, default: "active" })
+  @Prop({ type: String, required: true, enum: REGISTRATION_STATUSES, default: "active" })
   status: RegistrationStatus;
 
   /** Present from V1 onward; unique so retries return the stored result. */
-  @Prop()
+  @Prop({ type: String })
   idempotencyKey?: string;
 }
 

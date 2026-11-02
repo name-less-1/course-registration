@@ -1,0 +1,24 @@
+{
+  "name": "seatlock",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @seatlock/api --filter @seatlock/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @seatlock/api test:e2e",
+    "seed": "pnpm --filter @seatlock/api seed",
+    "reconcile": "pnpm --filter @seatlock/api reconcile",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "health": "node scripts/health.mjs"
+  },
+  "devDependencies": {
+    "ioredis": "^5.4.1",
+    "mongodb": "^6.10.0"
+  }
+}

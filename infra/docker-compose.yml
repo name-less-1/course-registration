@@ -1,0 +1,53 @@
+name: seatlock
+
+services:
+  # Single-node replica set: transactions require RS, and this is load-bearing
+  # for V1/README §5. Member is advertised as localhost:27017 so host-run apps
+  # connect with ?directConnection=true. Containerised API would need a 3-node RS.
+  mongo:
+    image: mongo:7
+    container_name: seatlock-mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mongo-init:
+    image: mongo:7
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mongosh --host mongo --quiet --eval '
+          try { rs.status(); print("replica set already initiated"); }
+          catch (e) {
+            rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] });
+            print("replica set initiated");
+          }'
+
+  redis:
+    image: redis:7-alpine
+    container_name: seatlock-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mongo-data:
+  redis-data:

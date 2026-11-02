@@ -1,0 +1,691 @@
+# SeatLock
+
+**A high-concurrency course-registration platform, built four ways and measured.**
+
+> P14 — Course Registration & Elective Allocation · Track J (Next.js + NestJS + MongoDB + Redis)
+> Solo · ~4 weeks · JavaScript/TypeScript
+> Status: **plan → implementation**
+
+---
+
+## Contents
+
+1. [The project](#1-the-project)
+2. [Success criteria](#2-success-criteria)
+3. [Architecture](#3-architecture)
+4. [Data model](#4-data-model)
+5. [The version ladder](#5-the-version-ladder)
+6. [The reconciler](#6-the-reconciler)
+7. [Experiments](#7-experiments)
+8. [Chaos engineering](#8-chaos-engineering)
+9. [Fair elective allocation](#9-fair-elective-allocation)
+10. [Week-by-week plan](#10-week-by-week-plan)
+11. [Scope cuts](#11-scope-cuts)
+12. [Deliverables](#12-deliverables)
+13. [Resume framing](#13-resume-framing)
+14. [Risks](#14-risks)
+15. [Open decisions](#15-open-decisions)
+16. [Appendix](#16-appendix)
+
+---
+
+## 1. The project
+
+### 1.1 The problem
+
+Course registration is the most visible IT failure a university has each year. Registration opens, tens
+of thousands of students hit the system in the same ten minutes, and the system either falls over or
+silently oversells seats. First-come-first-served rewards whoever has the fastest connection, and
+over-subscribed electives get resolved by informal appeals.
+
+### 1.2 The goal
+
+Build the registration window as a **correct, measurable, high-concurrency system**:
+
+- real-time seat availability,
+- eligibility checked before the window opens,
+- an **atomic seat claim** that can never oversell,
+- a **fair allocation** for over-subscribed electives,
+- waitlists, add/drop, and an audit trail.
+
+The engineering point is not the CRUD. It is **the seat claim under contention** — and proving it works.
+
+### 1.3 Why P14 (and why not P20)
+
+P20 (lab/resource booking) shares the same concurrency core, but P14 adds the **fair elective
+allocation** — a separate algorithmic problem (matching/lottery) that upgrades the story from
+"booking" to "allocation." P14 is also the higher-value project (Val 9, Scal 8, Dep 8).
+
+P14 is listed as **Enterprise (1,900–2,600 hrs)**. That is a full product, not a solo month. The course
+explicitly permits **Pattern C**: scope the hard core as a prototype and evaluate it. That is exactly
+what this project does — the hard core, done properly, with measurements.
+
+### 1.4 What "done" means here
+
+A deployed system where:
+
+- 500 concurrent requests for 1 seat produce **exactly one** success;
+- 200 seats and 1,000 concurrent attempts produce **exactly 200** successes and 800 conflicts;
+- a crash between the Redis claim and the Mongo commit **converges** after restart;
+- the whole thing has **three versions with three sets of numbers** and a bottleneck analysis.
+
+### 1.5 Non-goals
+
+Not building this month: degree-audit/prerequisite engine, full curriculum rules, advisor approvals,
+fee payment, email/SMS, multi-campus tenancy, mobile app, admin CMS, SSO integration beyond a mock.
+They are listed as future work. Scope is the enemy.
+
+---
+
+## 2. Success criteria
+
+### 2.1 Course Definition of Done (from the CES)
+
+- [ ] TypeScript on client and server
+- [ ] Next.js (App Router) + NestJS + MongoDB (replica set) + Redis
+- [ ] REST API documented with OpenAPI 3.1, versioned at `/api/v1`
+- [ ] Validation on every endpoint (Zod / class-validator)
+- [ ] JWT access + refresh, httpOnly cookies; RBAC enforced server-side
+- [ ] Tests: unit + integration; CI green
+- [ ] Dockerised; one-command local run; deployed URL
+- [ ] README + architecture diagram + ADRs
+
+### 2.2 Personal Definition of Done
+
+- [ ] V0, V1, V1b, V2 implemented (at least V0, V1, V2; V1b if time)
+- [ ] Five invariants proven by tests (see §4.3)
+- [ ] k6 campaign run on a separate generator; results recorded
+- [ ] Two chaos tests pass
+- [ ] Report with 3+ graphs and a bottleneck analysis
+- [ ] 5-minute demo video
+
+### 2.3 The one-sentence story
+
+> "I implemented the same seat claim four ways and measured where each one breaks."
+
+That sentence is the project. Everything below serves it.
+
+---
+
+## 3. Architecture
+
+### 3.1 Components
+
+```
+                    ┌──────────────────────────────┐
+   Browser  ───────►│  Next.js (App Router)        │
+   (student /       │  catalogue · cart · waitlist │
+    registrar)      │  live seats (SSE)            │
+                    └──────────────┬───────────────┘
+                                   │ HTTPS / SSE
+                    ┌──────────────▼───────────────┐
+                    │  NestJS API                  │
+                    │  auth · eligibility · claims │
+                    │  OpenAPI · metrics · logs    │
+                    └───┬───────────────┬──────────┘
+                        │               │
+              ┌─────────▼──────┐   ┌────▼─────────────┐
+              │  Redis 7       │   │  MongoDB 7 (RS)  │
+              │  seat budget   │   │  source of truth │
+              │  rate limit    │   │  registrations   │
+              │  SSE pub/sub   │   │  sections · audit│
+              └─────────▲──────┘   └────▲─────────────┘
+                        │               │
+                    ┌───┴───────────────┴───┐
+                    │  BullMQ workers       │
+                    │  reconciler · lottery │
+                    └───────────────────────┘
+```
+
+### 3.2 The request flow (V2)
+
+1. Client `POST /api/v1/registrations` with `{ sectionId, idempotencyKey }` + JWT.
+2. API validates the body and the student’s eligibility (cached).
+3. API checks the idempotency key. If it exists, return the stored result — **no second claim**.
+4. API asks Redis: `claim(seat:{sectionId})` via a Lua script that refuses to go below zero.
+   - `0` → return `409` (sold out) or `429` (shed under load). Mongo is never touched.
+5. If admitted, commit to Mongo:
+   - insert the registration (unique index on `studentId + sectionId` where `status: active`),
+   - increment `sections.seatsBooked` with a capacity guard.
+6. On commit success → `201`, publish a seat-count event on Redis pub/sub → SSE fans out.
+7. On commit failure → `INCR seat:{sectionId}` (compensation) → `409`/`500`.
+8. Reconciler restores the budget from Mongo on boot and periodically.
+
+### 3.3 Source of truth
+
+**Mongo is authoritative. Redis is an admission budget, not the counter.**
+
+This distinction is the architecture thesis. It means:
+
+- Redis can be flushed and rebuilt;
+- the official number is always derivable from `registrations`;
+- the system is correct even when Redis lies, after reconciliation;
+- the consistency model is "no oversell at commit, eventual convergence of the budget."
+
+### 3.4 Stack decisions
+
+| Layer | Choice | Why |
+|---|---|---|
+| Web | Next.js 15 App Router, React, Tailwind, shadcn/ui, TanStack Query | Course requirement; SSE-friendly on a Node server |
+| API | NestJS 10, Mongoose | Spec calls NestJS for domain complexity; Mongoose gives `$expr`, sessions, `findOneAndUpdate` control |
+| Validation | Zod (shared) + class-validator | Shared schemas between web and API |
+| Auth | JWT access + refresh, httpOnly cookies, RBAC | CES baseline; TOTP MFA for admin as a stretch |
+| DB | MongoDB 7, replica set | Transactions require a replica set; single-node RS for dev |
+| Cache/gate | Redis 7, Lua scripts | Atomic admission; no read-modify-write |
+| Jobs | BullMQ | Reconciler, allocation, notifications |
+| Observability | pino + prom-client (`/metrics`) | p50/p95/p99, conflict/retry counters |
+| Load | k6 | `constant-arrival-rate`, JSON summaries |
+| Deploy | Docker Compose on one VM + Caddy | SSE + long-lived connections + Mongo RS rule out serverless |
+
+> **Do not deploy to Vercel/serverless.** SSE, long-lived connections, and a Mongo replica set all
+> want a normal Node process on a VM.
+
+### 3.5 Repo layout
+
+```
+seatlock/
+├─ apps/
+│  ├─ web/                 # Next.js
+│  └─ api/                 # NestJS
+├─ packages/
+│  └─ shared/              # types, zod schemas, constants
+├─ infra/
+│  ├─ docker-compose.yml
+│  ├─ mongo-init/          # rs.initiate()
+│  └─ Caddyfile
+├─ load/
+│  └─ k6/                  # thundering-herd.js, ramp.js, soak.js
+├─ scripts/
+│  ├─ seed.ts              # 10k students, 200 sections, 80/20 skew
+│  ├─ reconcile.ts
+│  └─ fault-inject.ts
+├─ docs/
+│  ├─ adr/                 # 0001-source-of-truth.md, ...
+│  └─ report/
+└─ README.md
+```
+
+---
+
+## 4. Data model
+
+### 4.1 Collections
+
+| Collection | Key fields |
+|---|---|
+| `users` | `_id`, `email`, `passwordHash`, `role` (`student`/`registrar`/`admin`), `studentId?` |
+| `terms` | `_id`, `name`, `registrationOpensAt`, `registrationClosesAt` |
+| `courses` | `_id`, `code`, `title`, `credits`, `department` |
+| `sections` | `_id`, `courseId`, `termId`, `instructor`, `schedule`, `capacity`, `seatsBooked` |
+| `registrations` | `_id`, `studentId`, `sectionId`, `termId`, `status` (`active`/`dropped`/`waitlisted`), `idempotencyKey`, timestamps |
+| `preferences` | `_id`, `studentId`, `termId`, `rankedSectionIds`, `priorityTier`, `submittedAt` |
+| `auditLog` | `_id`, `actorId`, `action`, `entity`, `before`, `after`, `at` |
+
+### 4.2 Indexes
+
+```js
+// one active registration per (student, section); dropped rows don't block re-registration
+db.registrations.createIndex(
+  { studentId: 1, sectionId: 1 },
+  { unique: true, partialFilterExpression: { status: "active" } }
+);
+
+// idempotency: retries return the same result
+db.registrations.createIndex({ idempotencyKey: 1 }, { unique: true });
+
+// fast occupancy counts / reconcile
+db.registrations.createIndex({ sectionId: 1, status: 1 });
+
+// catalogue lookups
+db.sections.createIndex({ termId: 1, courseId: 1 });
+
+// one preference sheet per student per term
+db.preferences.createIndex({ studentId: 1, termId: 1 }, { unique: true });
+```
+
+### 4.3 Invariants
+
+These are the test suite. They go in the design doc in week 1.
+
+| Invariant | Statement | Test |
+|---|---|---|
+| **Safety** | `active(s) ≤ capacity(s)` at all times | 1,000 users, 200 seats → exactly 200 × `200`, 800 × `409` |
+| **Liveness** | After settling, `available = capacity − active` | Reconciler rebuilds Redis from Mongo |
+| **Idempotency** | Same key → at most one registration, same response | Fire one key 50× → 1 row |
+| **Exactly-one-winner** | 1 seat, K concurrent → exactly 1 success | 500 VUs, 1 seat |
+| **Convergence** | After crash, drift → 0 within T seconds | Chaos #1 |
+
+> The headline test is **exactly-one-winner**. Build it in week 1 and run it against every version.
+
+---
+
+## 5. The version ladder
+
+Each version is a **hypothesis**, not just "a better build." The report compares them on the same
+workload, same hardware, same seed.
+
+| Version | Strategy | Hypothesis | Expected failure | Proves |
+|---|---|---|---|---|
+| **V0** | Read → check → write | "This oversells" | Over-capacity rows under contention | The bug exists; latency floor |
+| **V1** | Mongo multi-doc transaction: guard + `$inc` + insert | "Correct, but contention-bound" | `WriteConflict` retry storm; p99 explodes on hot sections | Correctness baseline |
+| **V1b** | Single-doc atomic guard (`$expr` + `$inc`), then insert, compensate on failure | "Faster than V1, but leaky" | Crash between decrement and insert leaks a seat until reconciled | The trade-off most production systems make |
+| **V2** | Redis Lua `DECR`-with-floor admission budget + Mongo commit + compensation + reconciler | "High throughput, eventually consistent" | Drift after crash; reconciler races in-flight claims | The scale answer |
+| **V2.5** *(stretch)* | Redis reservation with TTL; worker commits asynchronously | "Decouples hot path from Mongo" | Expiry/commit races; more moving parts | Only if week 3 ends early |
+
+### V0 — naive (control)
+
+```ts
+const s = await sections.findById(sectionId);
+if (s.seatsBooked >= s.capacity) throw new Conflict();
+await sections.updateOne({ _id: sectionId }, { $inc: { seatsBooked: 1 } });
+await registrations.insertOne({ studentId, sectionId, status: "active" });
+```
+
+Purpose: prove the bug. Expect oversell at even modest concurrency. Record the latency floor.
+
+### V1 — transactional (correct, contended)
+
+```ts
+await session.withTransaction(async () => {
+  const s = await sections.findOne({ _id: sectionId }, { session });
+  if (s.seatsBooked >= s.capacity) throw new Conflict();
+  await sections.updateOne({ _id: sectionId }, { $inc: { seatsBooked: 1 } }, { session });
+  await registrations.insertOne({ studentId, sectionId, status: "active", idempotencyKey }, { session });
+});
+```
+
+Expected: zero oversell, but read-then-write on one hot document causes `WriteConflict`s and driver
+retries. Throughput collapses; p99 spikes. **That is the finding, not a bug.**
+
+Document `readConcern: "snapshot"` and `writeConcern: "majority"` — and what they cost.
+
+### V1b — atomic guard + compensation (fast, fiddly)
+
+```ts
+const res = await sections.findOneAndUpdate(
+  { _id: sectionId, $expr: { $lt: ["$seatsBooked", "$capacity"] } },
+  { $inc: { seatsBooked: 1 } },
+  { returnDocument: "after" }
+);
+if (!res) throw new Conflict();
+try {
+  await registrations.insertOne({ studentId, sectionId, status: "active", idempotencyKey });
+} catch (e) {
+  await sections.updateOne({ _id: sectionId }, { $inc: { seatsBooked: -1 } }); // compensate
+  throw e;
+}
+```
+
+Expected: faster than V1, no transaction. But a crash between the decrement and the insert **leaks a
+seat** until reconciliation. Also: the unique index catches duplicate (student, section) — compensate
+on `E11000`.
+
+### V2 — Redis admission gate (fast, eventually consistent)
+
+Lua (atomic, never negative):
+
+```lua
+-- KEYS[1] = seat:{sectionId}
+local v = tonumber(redis.call('GET', KEYS[1]) or '0')
+if v <= 0 then return 0 end
+redis.call('DECR', KEYS[1])
+return 1
+```
+
+Flow:
+
+```ts
+const admitted = await redis.eval(LUA_DECR_FLOOR, 1, `seat:${sectionId}`);
+if (!admitted) return conflictOrShed();       // Mongo untouched
+try {
+  await commitRegistration({ studentId, sectionId, idempotencyKey }); // V1b or V1
+  return created();
+} catch (e) {
+  await redis.incr(`seat:${sectionId}`);       // compensate
+  throw e;
+}
+```
+
+Expected: high admitted throughput, early rejection, and **convergence** after crashes. The failure
+mode moves from Mongo write conflicts to Redis throughput / event loop / network.
+
+### V2.5 — reservation + async commit (stretch only)
+
+Redis holds a short-lived reservation (`SET seat:{id} <token> NX PX 5000`), a worker commits to Mongo,
+expiry returns the seat. More moving parts; **do not start unless week 3 is done by Wednesday.**
+
+---
+
+## 6. The reconciler
+
+This is where most student projects hand-wave. The rules:
+
+1. **Mongo is authoritative.** Recompute from `registrations`, never trust Redis.
+2. On boot: rebuild every `seat:{sectionId}` from `capacity − count(active)`.
+3. Periodically (every 30s): recompute; log drift; repair.
+4. **Do not race in-flight claims.** Take a per-section lock (or pause admissions for that section)
+   while repairing:
+   ```ts
+   await withLock(`reconcile:${sectionId}`, async () => {
+     const active = await registrations.countDocuments({ sectionId, status: "active" });
+     await redis.set(`seat:${sectionId}`, Math.max(0, capacity - active));
+   });
+   ```
+5. **Compensation is best-effort.** If the process dies between `DECR` and commit, the reconciler
+   fixes it on restart. State the guarantee: *"converges within T seconds after the last in-flight
+   request settles."*
+6. Emit metrics: `reconcile_drift`, `reconcile_duration_seconds`, `reconcile_repairs_total`.
+
+---
+
+## 7. Experiments
+
+### 7.1 Workload
+
+Uniform load hides the bug. Model reality:
+
+- **10,000 students, 200 sections**, capacities 20–120.
+- **80% of requests hit 5% of sections** (hot skew); 20% uniform as a control.
+- Same seed, same dataset, same hardware for every version.
+
+### 7.2 Load profiles
+
+| Profile | Shape | Purpose |
+|---|---|---|
+| Smoke | 10 VUs, 1 min | sanity |
+| Baseline | 100 VUs, 3 min | V0/V1 comparison |
+| Thundering herd | 500 VUs, 1 seat | exactly-one-winner |
+| Ramp | 100 → 500 → 1,000 → 2,000 RPS | throughput curve |
+| Soak | 500 RPS, 10 min | leaks, drift, memory |
+
+Use `constant-arrival-rate` — **not** VU count — and report **offered vs admitted RPS**.
+
+### 7.3 Metrics
+
+| Metric | Why |
+|---|---|
+| Admitted RPS | real throughput |
+| Offered RPS | demand |
+| p50/p95/p99 latency | tail behaviour |
+| Error taxonomy (`409` / `429` / `500`) | don’t lump them |
+| Oversell count | must be 0 for V1+ |
+| `WriteConflict` / retry rate | V1 bottleneck |
+| Redis ops/sec | V2 bottleneck |
+| API / Mongo / Redis CPU | where the bottleneck moved |
+| Convergence time | chaos result |
+
+### 7.4 Harness
+
+- k6 on a **separate VM**; document its specs.
+- `handleSummary` → JSON; keep raw runs in `load/results/`.
+- One command per profile; one command for the whole campaign.
+
+### 7.5 Report shape
+
+1. Problem + why it’s hard.
+2. Design + invariants.
+3. V0/V1/V1b/V2 implementations.
+4. Workload and methodology.
+5. Results: throughput vs offered load; p99 vs load; oversell by version.
+6. Bottleneck analysis: *where did it move?*
+7. Threats to validity (generator limits, synthetic data, single RS node).
+8. What I’d do next (sharded counters, reservation workers, Postgres exclusion constraints).
+
+---
+
+## 8. Chaos engineering
+
+Use a **fault-injection flag** (`FAIL_AFTER_REDIS_DECR=1`) — reproducible beats dramatic.
+
+| Fault | Point | Expected |
+|---|---|---|
+| Kill after Redis `DECR`, before Mongo commit | API | Seat returned by reconciler; zero oversell |
+| Kill after Mongo commit, before response | API | Retry with same idempotency key → `200`, one row |
+| Redis restart | Infra | Reconciler rebuilds counters from Mongo |
+| Duplicate storm | Client | Unique index + idempotency → one registration |
+| Mongo primary stepdown | Infra (3-node) | Driver retries; transient `500`s; zero oversell |
+
+Each test has an assertion and a recorded log. A chaos test that doesn’t assert is a demo.
+
+---
+
+## 9. Fair elective allocation
+
+P14’s differentiator. **This is a batch problem, not the hot path.**
+
+- Preference window: students rank electives.
+- Snapshot preferences at close.
+- BullMQ job runs the allocator on the snapshot.
+- **Default: priority-weighted lottery** — tier by priority (e.g., final-year, then CGPA band),
+  random within tier, fill capacity, waitlist the remainder. Store the RNG seed and an audit record
+  for every decision.
+- **Stretch: deferred acceptance** (student-proposing Gale–Shapley with section capacities). Stable,
+  explainable, 2–3 days. Only if the concurrency core is done and measured.
+
+Why it matters: it turns “booking” into “allocation,” gives you a DSA talking point, and is
+defensible to a registrar. Keep it out of the critical path.
+
+---
+
+## 10. Week-by-week plan
+
+> Assumes a ~4-week runway. Shift dates if your deadline differs.
+
+### Week 1 — Nov 2–8 · skeleton, V0, harness
+
+- [ ] 1-day spike: Mongo RS + transactions + Redis Lua + k6 all working end-to-end.
+- [ ] Compose: `mongo` (RS), `redis`, `api`, `web`.
+- [ ] NestJS scaffold, Next.js scaffold, shared types.
+- [ ] Auth (JWT + RBAC) and catalogue CRUD.
+- [ ] Seed script: 10k students, 200 sections, 80/20 skew.
+- [ ] **V0** naive registration.
+- [ ] k6 harness + invariant tests.
+- [ ] Baseline metrics + architecture diagram + ADR-0001 (source of truth).
+
+**Gate:** V0 **oversells** at 100 VUs. Bug proven; baseline recorded.
+
+### Week 2 — Nov 9–15 · V1 + correctness
+
+- [ ] **V1** transactional commit.
+- [ ] Partial unique index + idempotency key.
+- [ ] Eligibility pre-check (cached).
+- [ ] Exactly-one-winner test; fill test.
+- [ ] Error taxonomy + metrics.
+- [ ] ADR-0002 (transaction vs atomic guard).
+
+**Gate:** 1 seat / 500 concurrent → exactly 1 success, 0 oversell. **Go/no-go.**
+
+### Week 3 — Nov 16–22 · V2 + convergence
+
+- [ ] **V2** Redis Lua gate + compensation.
+- [ ] Reconciler + lock + metrics.
+- [ ] SSE live seat stream (Node runtime).
+- [ ] Chaos #1 (kill between claim and commit).
+- [ ] Benchmark V0 vs V1 vs V2.
+- [ ] *(Waiting room only if ahead.)*
+
+**Gate:** 0 oversell at 1,000 concurrent; convergence < 10 s; admitted RPS > V1.
+
+### Week 4 — Nov 23–29 · measure, write, ship
+
+- [ ] **V1b** *(optional)*.
+- [ ] Full campaign: 100 → 500 → 1,000 → 2,000 (not 5k on a laptop).
+- [ ] Chaos #2 (kill after commit, before response).
+- [ ] Report: 3 versions, 3+ graphs, bottleneck analysis.
+- [ ] Deploy + 5-minute demo video.
+- [ ] README, OpenAPI, ADRs, CI green.
+
+**Gate:** report + live URL + video.
+
+### Buffer — Nov 30–Dec 2
+
+Fix, polish, rehearse the demo. **No new features.**
+
+---
+
+## 11. Scope cuts
+
+Cut in this order if time slips:
+
+1. Waiting-room UI (keep the Redis admission token; drop the screen)
+2. Admin analytics beyond one chart
+3. Add/drop workflow
+4. Eligibility rule engine (hard-code the demo rules)
+5. Email/SMS notifications
+6. TOTP MFA for admins
+7. V2.5 reservation workers
+8. V1b (document as an alternative instead)
+
+**Never cut:** invariant tests, exactly-one-winner, reconciler, chaos #1, the load campaign, the report.
+
+---
+
+## 12. Deliverables
+
+- [ ] Deployed URL (or Docker Compose + recorded demo if hosting is constrained)
+- [ ] Source with CI green
+- [ ] OpenAPI 3.1 spec at `/api/v1`
+- [ ] Tests: unit + integration + load + chaos
+- [ ] `docs/report/` — the write-up with graphs
+- [ ] `docs/adr/` — 3–5 decisions
+- [ ] 5-minute demo video
+- [ ] This README, adapted to the repo
+
+**Demo video outline (5 min):** problem 30 s · architecture 60 s · live demo 90 s · load graphs 90 s · chaos 60 s · lessons 30 s.
+
+---
+
+## 13. Resume framing
+
+Lead with systems, not “full-stack app.”
+
+> Designed and benchmarked **four seat-allocation strategies** (naive read-check-write → MongoDB
+> transactional → single-document atomic guard → Redis-gated) under an **80/20 hot-section workload**,
+> improving admitted throughput from **X → Y req/s** at **p99 Z ms** while holding **oversell at zero**.
+
+> Guaranteed **exactly-once registration** with partial unique indexes, idempotency keys, and a
+> Redis→Mongo reconciler; **chaos-tested** crash-between-claim-and-commit with **< 10 s convergence**.
+
+> Implemented a **priority-weighted elective lottery** with an auditable RNG seed for over-subscribed
+> sections.
+
+> **Next.js + NestJS + MongoDB replica set + Redis + BullMQ**; JWT/RBAC, SSE live seats, Dockerised
+> deploy, k6 campaigns, OpenAPI, CI/CD.
+
+Fill X/Y/Z from the report. Never invent them.
+
+---
+
+## 14. Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| Time — four versions is a lot | High | Freeze features end of week 2; cut list above |
+| Mongo `WriteConflict` storms look like bugs | High | Pre-decide that this is V1’s finding; record retries |
+| SSE breaks on serverless | Medium | Deploy to a VM; Node runtime; no Vercel |
+| k6 generator saturates before the server | Medium | Separate VM; `constant-arrival-rate`; document specs |
+| Reconciler races in-flight claims | Medium | Per-section lock; state the convergence guarantee |
+| Single-node Mongo RS is not HA | Certain | Document it; optional 3-node RS as a stretch |
+| Fair allocation eats week 4 | Medium | Batch job only; lottery default; DA only if ahead |
+| Synthetic data feels fake | Certain | Say so; hot-skew model is the point |
+
+---
+
+## 15. Open decisions
+
+| Decision | Options | Default |
+|---|---|---|
+| Project label | P14 (chosen) vs P20 fallback | **P14**, confirm eligibility |
+| Hosting | Single VM vs local-only demo | Single small VM |
+| Auth | Email/password vs mock SSO | Email/password + JWT |
+| Allocation | Priority lottery vs deferred acceptance | **Lottery**; DA stretch |
+| Waiting room | Build vs cut | Cut unless ahead |
+| Mongo topology | Single-node RS vs 3-node RS | Single-node for dev; document |
+| Commit strategy for V2 | V1 transaction vs V1b guard | **V1b** for throughput, V1 as baseline |
+
+---
+
+## 16. Appendix
+
+### A. Commands
+
+```sh
+# infra
+docker compose -f infra/docker-compose.yml up -d
+docker exec -it seatlock-mongo mongosh --eval 'rs.initiate()'
+
+# app
+pnpm install
+pnpm --filter api dev
+pnpm --filter web dev
+
+# seed + tests
+pnpm seed
+pnpm test
+pnpm test:e2e
+
+# load
+k6 run load/k6/thundering-herd.js
+k6 run load/k6/ramp.js
+
+# chaos
+FAIL_AFTER_REDIS_DECR=1 pnpm --filter api start
+```
+
+### B. Environment
+
+```sh
+MONGO_URI=mongodb://localhost:27017/seatlock?replicaSet=rs0
+REDIS_URL=redis://localhost:6379
+JWT_ACCESS_SECRET=...
+JWT_REFRESH_SECRET=...
+PORT=3001
+WEB_ORIGIN=http://localhost:3000
+FAIL_AFTER_REDIS_DECR=0
+RECONCILE_INTERVAL_MS=30000
+```
+
+### C. Metrics to expose
+
+```
+registration_attempts_total{result="created|conflict|shed|error"}
+registration_duration_seconds{quantile="0.5|0.95|0.99"}
+oversell_total
+write_conflicts_total
+redis_claims_total{result="admitted|rejected"}
+reconcile_drift
+reconcile_repairs_total
+reconcile_duration_seconds
+```
+
+### D. Acceptance tests (pseudocode)
+
+```ts
+// exactly-one-winner
+const results = await Promise.all(
+  range(500).map(() => attemptRegister(student(), sectionWithOneSeat()))
+);
+expect(results.filter(r => r.status === 201)).toHaveLength(1);
+expect(await activeCount(section)).toBe(1);
+
+// fill
+const results = await Promise.all(
+  range(1000).map(() => attemptRegister(student(), sectionWith200Seats()))
+);
+expect(results.filter(r => r.status === 201)).toHaveLength(200);
+expect(await activeCount(section)).toBeLessThanOrEqual(200);
+
+// idempotency
+const key = uuid();
+const [a, b] = await Promise.all([
+  attemptRegister(student, section, key),
+  attemptRegister(student, section, key),
+]);
+expect(a.status).toBe(201);
+expect(b.status).toBe(201);
+expect(await registrations.countDocuments({ idempotencyKey: key })).toBe(1);
+```
+
+---
+
+*Working title. Ship the core, measure it honestly, write it down.*

@@ -1,7 +1,7 @@
 # SeatLock architecture
 
-Week-1 picture. It changes in Week 3 (reconciler, SSE stream, V2 gate), and this
-file is updated then — not rewritten.
+Week-2 picture: V0 and V1 are built and measured against each other. Week 3 adds the
+reconciler, the SSE seat stream and the V2 gate — this file is updated then, not rewritten.
 
 ## Components
 
@@ -66,8 +66,9 @@ them see the same `seatsBooked` and all of them decide they may proceed. Nothing
 in this path is atomic across the two documents; the unique index on
 `(studentId, sectionId)` stops one student double-booking, but nothing stops
 *K different students* from taking the same seat. Measured: 54 winners on a
-1-seat section, 367 registrations on a 30-seat section
-([`v0-gate.md`](./report/v0-gate.md)).
+1-seat section (54, 54 and 92 across three runs — the count depends on how many
+reads slip in before the first write lands) and 367 registrations on a 30-seat
+section ([`v0-gate.md`](./report/v0-gate.md)).
 
 ## The measurement loop
 

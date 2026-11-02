@@ -473,16 +473,21 @@ defensible to a registrar. Keep it out of the critical path.
 
 ### Week 1 — Nov 2–8 · skeleton, V0, harness
 
-- [ ] 1-day spike: Mongo RS + transactions + Redis Lua + k6 all working end-to-end.
+- [x] 1-day spike: Mongo RS + transactions + Redis Lua + k6 all working end-to-end.
 - [ ] Compose: `mongo` (RS), `redis`, `api`, `web`.
-- [ ] NestJS scaffold, Next.js scaffold, shared types.
-- [ ] Auth (JWT + RBAC) and catalogue CRUD.
-- [ ] Seed script: 10k students, 200 sections, 80/20 skew.
-- [ ] **V0** naive registration.
-- [ ] k6 harness + invariant tests.
+  _mongo + redis are in `infra/docker-compose.yml`; `api`/`web` run on the host — a
+  containerised API needs the RS re-initiated with reachable hostnames (docs/architecture.md)._
+- [x] NestJS scaffold, Next.js scaffold, shared types.
+- [x] Auth (JWT + RBAC) and catalogue CRUD.
+- [x] Seed script: 10k students, 200 sections, 80/20 skew.
+- [x] **V0** naive registration.
+- [x] k6 harness + invariant tests.
 - [ ] Baseline metrics + architecture diagram + ADR-0001 (source of truth).
 
 **Gate:** V0 **oversells** at 100 VUs. Bug proven; baseline recorded.
+
+> **Result (2026-11-02):** passed — 54 winners on a 1-seat section, 367 registrations on a
+> 30-seat section. Evidence and methodology: [`docs/report/v0-gate.md`](docs/report/v0-gate.md).
 
 ### Week 2 — Nov 9–15 · V1 + correctness
 

@@ -1,0 +1,12 @@
+{
+  "vus": 10,
+  "duration": "30s",
+  "created": 1684,
+  "conflict": 16867,
+  "other": 0,
+  "iterations": 18551,
+  "throughput_rps": "594.0",
+  "p50_ms": 12.4909,
+  "p95_ms": 32.769749999999995,
+  "p99_ms": 39.04078800000002
+}

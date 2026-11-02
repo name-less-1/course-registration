@@ -1,0 +1,90 @@
+﻿pnpm.exe : $ jest --config ./test/jest-e2e.json --runInBand --colors=false
+At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ jest --config... --colors=false:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  console.log
+    exactly-one-winner {
+      capacity: 1,
+      students: 300,
+      created: 54,
+      conflict: 246,
+      other: 0,
+      retries: 80,
+      active: 54,
+      seatsBooked: 54,
+      oversell: 53
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:206:13)
+
+  console.log
+    fill {
+      capacity: 50,
+      students: 300,
+      created: 298,
+      conflict: 2,
+      other: 0,
+      retries: 0,
+      active: 298,
+      seatsBooked: 298,
+      oversell: 248
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:216:13)
+
+FAIL test/invariants.e2e-spec.ts (7.441 s)
+  invariants (v0)
+    ├ù exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success (1124 ms)
+    ├ù fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell (929 ms)
+
+  ΓùÅ invariants (v0) ΓÇ║ exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success
+
+    Invariant failure [v0] {"capacity":1,"students":300,"created":54,"conflict":246,"other":0,"retries":80,"active":54,
+"seatsBooked":54,"oversell":53}
+      - SAFETY violated: 54 active > 1 capacity (oversell 53)
+      - expected exactly 1 created, got 54
+      - expected 299 conflicts, got 246
+
+      195 |
+      196 |   if (failures.length) {
+    > 197 |     throw new Error(`Invariant failure ${summary}\n  - ${failures.join("\n  - ")}`);
+          |           ^
+      198 |   }
+      199 | }
+      200 |
+
+      at expectInvariants (test/invariants.e2e-spec.ts:197:11)
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:208:5)
+
+  ΓùÅ invariants (v0) ΓÇ║ fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell
+
+    Invariant failure [v0] {"capacity":50,"students":300,"created":298,"conflict":2,"other":0,"retries":0,"active":298,
+"seatsBooked":298,"oversell":248}
+      - SAFETY violated: 298 active > 50 capacity (oversell 248)
+      - expected exactly 50 created, got 298
+      - expected 250 conflicts, got 2
+
+      195 |
+      196 |   if (failures.length) {
+    > 197 |     throw new Error(`Invariant failure ${summary}\n  - ${failures.join("\n  - ")}`);
+          |           ^
+      198 |   }
+      199 | }
+      200 |
+
+      at expectInvariants (test/invariants.e2e-spec.ts:197:11)
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:218:5)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 2 total
+Snapshots:   0 total
+Time:        7.812 s, estimated 8 s
+Ran all test suites.
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  ├ù "pnpm recursive run" failed in C:\code\course-registration\apps\api
+

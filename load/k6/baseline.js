@@ -12,6 +12,9 @@ const DURATION = __ENV.DURATION || "3m";
 const PASSWORD = __ENV.PASSWORD || "password123";
 
 export const options = {
+  // k6 only computes the percentiles that are declared; p(99) is the headline metric
+  // (README §7.3), so ask for it explicitly or it is silently absent from the summary.
+  summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
   scenarios: {
     baseline: {
       executor: "constant-vus",
@@ -76,18 +79,22 @@ export default function (data) {
 
 export function handleSummary(data) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const v = data.metrics.http_req_duration?.values ?? {};
   const summary = {
     vus: VUS,
     duration: DURATION,
     created: data.metrics.register_created?.values?.count ?? 0,
     conflict: data.metrics.register_conflict?.values?.count ?? 0,
     other: data.metrics.register_other?.values?.count ?? 0,
-    p50_ms: data.metrics.http_req_duration?.values?.["p(50)"],
-    p95_ms: data.metrics.http_req_duration?.values?.["p(95)"],
-    p99_ms: data.metrics.http_req_duration?.values?.["p(99)"],
+    iterations: data.metrics.iterations?.values?.count ?? 0,
+    throughput_rps:
+      data.metrics.iterations?.values?.rate?.toFixed(1) ?? null,
+    p50_ms: v.med,
+    p95_ms: v["p(95)"],
+    p99_ms: v["p(99)"],
   };
   return {
-    [`load/results/baseline-${stamp}.json`]: JSON.stringify(summary, null, 2),
-    stdout: "\nbaseline complete\n",
+    [`load/results/baseline-vus${VUS}-${stamp}.json`]: JSON.stringify(summary, null, 2),
+    stdout: `\nbaseline complete: ${JSON.stringify(summary)}\n`,
   };
 }

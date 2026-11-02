@@ -1,6 +1,6 @@
 # V1 gate — correct, and expensive
 
-**Date:** 2026-11-02 · Week 2 gate (README §10)
+**Date:** 2026-11-02 · Week 2 gate (PLAN §10)
 **Status:** **GO.** 1 seat / 500 concurrent → **exactly one winner**, zero oversell,
 confirmed in Mongo. The cost is visible, measured, and exactly where the plan predicted it.
 
@@ -98,7 +98,7 @@ finding, not a bug in the harness.
 The in-process suite shows the same asymmetry independently: the 1-seat test finishes in 1.7 s,
 the 50-seat fill test takes **17.0 s**.
 
-This is precisely the prediction in README §5 — *"WriteConflict retry storm; p99 explodes on hot
+This is precisely the prediction in PLAN §5 — *"WriteConflict retry storm; p99 explodes on hot
 sections"* — and it is the number V1b and V2 have to beat.
 
 ## 5. Threats to validity

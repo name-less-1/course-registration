@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-/** Roles enforced server-side via RBAC (README §2.1). */
+/** Roles enforced server-side via RBAC (PLAN §2.1). */
 export const ROLES = ["student", "registrar", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
-/** Registrations lifecycle (README §4.1). */
+/** Registrations lifecycle (PLAN §4.1). */
 export const REGISTRATION_STATUSES = ["active", "dropped", "waitlisted"] as const;
 export type RegistrationStatus = (typeof REGISTRATION_STATUSES)[number];
 
 /**
- * The seat-claim implementations from README §5. Selected by env SEAT_STRATEGY so the
+ * The seat-claim implementations from PLAN §5. Selected by env SEAT_STRATEGY so the
  * same workload can be replayed against each version in a single deployment.
  */
 export const SEAT_STRATEGIES = ["v0", "v1", "v1b", "v2"] as const;

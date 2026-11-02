@@ -18,9 +18,9 @@ const envSchema = z.object({
   JWT_ACCESS_TTL: z.string().default("15m"),
   JWT_REFRESH_TTL: z.string().default("7d"),
 
-  /** Seat-claim implementation under test: v0 | v1 | v1b | v2 (README §5). */
+  /** Seat-claim implementation under test: v0 | v1 | v1b | v2 (PLAN §5). */
   SEAT_STRATEGY: z.enum(["v0", "v1", "v1b", "v2"]).default("v0"),
-  /** Chaos flag (README §8): kill after Redis DECR, before Mongo commit. */
+  /** Chaos flag (PLAN §8): kill after Redis DECR, before Mongo commit. */
   FAIL_AFTER_REDIS_DECR: z
     .string()
     .default("0")

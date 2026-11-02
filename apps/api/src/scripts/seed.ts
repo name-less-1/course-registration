@@ -1,5 +1,5 @@
 /**
- * Seed script — 10k students, 200 sections, 80/20 hot skew (README §7.1).
+ * Seed script — 10k students, 200 sections, 80/20 hot skew (PLAN §7.1).
  *
  * Deterministic: the same SEED gives the same dataset, so every version is measured
  * against identical data. Run with: pnpm seed
@@ -112,7 +112,7 @@ async function main() {
   const sectionDocs: Record<string, unknown>[] = [];
   for (let i = 0; i < 200; i++) {
     const course = courses[i % courses.length];
-    // 5% hot sections (README §7.1): index % 20 === 0 → exactly 10.
+    // 5% hot sections (PLAN §7.1): index % 20 === 0 → exactly 10.
     const hot = i % 20 === 0;
     sectionDocs.push({
       courseId: course._id,

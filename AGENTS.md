@@ -1,7 +1,7 @@
 # AGENTS.md   (in C:\code\course-registration\)
 
 Read `docs/PLAN.md` first — it is the authoritative plan (it was the repo README before the
-GitHub-facing one was added). Code comments and ADRs that say "README §N" mean that document.
+GitHub-facing one was added). Code comments and ADRs that say "PLAN §N" mean that document.
 
 Project: SeatLock, P14 course registration, solo, ~4 weeks.
 Non-negotiables: zero oversell, exactly-one-winner test, the reconciler,

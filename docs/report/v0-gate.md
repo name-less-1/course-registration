@@ -1,6 +1,6 @@
 # V0 gate — the oversell is real
 
-**Date:** 2026-11-02 · Week 1 gate (README §10)
+**Date:** 2026-11-02 · Week 1 gate (PLAN §10)
 **Status:** **PASSED** — V0 oversells catastrophically under concurrency, and the
 invariant suite that will police V1/V1b/V2 is in place and red against V0.
 
@@ -10,7 +10,7 @@ invariant suite that will police V1/V1b/V2 is in place and red against V0.
 
 > **Gate:** V0 oversells at 100 VUs. Bug proven; baseline recorded.
 
-V0 is the control in the experiment (README §5). It is *supposed* to be wrong:
+V0 is the control in the experiment (PLAN §5). It is *supposed* to be wrong:
 
 ```ts
 const section = await this.sections.findById(sectionId);      // read
@@ -58,7 +58,7 @@ real Mongo replica set and Redis, mints 300 student tokens with the app's own
 section simultaneously, then reads the truth back **from Mongo** rather than
 trusting the HTTP responses.
 
-These are the README §4.3 invariants. They assert, and V0 fails them:
+These are the PLAN §4.3 invariants. They assert, and V0 fails them:
 
 | Test | Section | Result on V0 |
 |---|---|---|
@@ -130,7 +130,7 @@ The burst rows are the evidence.
    above the row count. Measured once the idempotency invariant existed: fire
    one key 50× at a 50-seat section and V0 leaves **1 row with
    `seatsBooked: 50`** — 49 phantom seats, no error surfaced to anyone. This is
-   the same class of leak V1b must compensate for (README §5, V1b), and the
+   the same class of leak V1b must compensate for (PLAN §5, V1b), and the
    reason V1 keeps the `$inc` and the insert inside one transaction.
 4. **The unique index is not a safety net for oversell.** It enforces
    *one row per student per section*, not *active ≤ capacity*. Two different
@@ -171,7 +171,7 @@ Checks performed by every assertion:
 
 ## 7. Baseline (V0 latency floor)
 
-`load/k6/baseline.js` — 80/20 hot skew (README §7.1), each run from a fresh `pnpm seed`,
+`load/k6/baseline.js` — 80/20 hot skew (PLAN §7.1), each run from a fresh `pnpm seed`,
 API in prod build (`node dist/main.js`), k6 on the same host.
 
 | VUs | Duration | Throughput | `created` | `conflict` | transport errors | p50 | p95 | p99 |

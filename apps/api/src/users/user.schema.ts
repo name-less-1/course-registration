@@ -19,7 +19,7 @@ export class User {
   @Prop({ type: String })
   studentId?: string;
 
-  /** Priority tier for the elective lottery (README §9); higher tier wins first. */
+  /** Priority tier for the elective lottery (PLAN §9); higher tier wins first. */
   @Prop({ type: Number, default: 0 })
   priorityTier: number;
 }

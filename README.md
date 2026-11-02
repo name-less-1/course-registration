@@ -2,7 +2,7 @@
 
 **A course-registration service that cannot oversell a seat — and the measurements that prove it.**
 
-Forty thousand students. One 30-seat section. Registration opens at 09:00:00. The system has to
+Ten thousand students. One 30-seat section. Registration opens at 09:00:00. The system has to
 answer *"is there a seat left?"* tens of thousands of times in a few seconds, and it must never
 answer *yes* twice for the same seat.
 
@@ -53,8 +53,11 @@ real app against a real MongoDB replica set and Redis, fires *K* simultaneous cl
 distinct students, then reads the truth back from the database.
 
 ```bash
-pnpm test:invariants          # red on v0 by design; green on v1
+SEAT_STRATEGY=v1 pnpm test:invariants   # green: 1 winner, 50 of 300, one row per key
+pnpm test:invariants                    # red: SEAT_STRATEGY defaults to v0, the control
 ```
+
+In PowerShell, set it first: `$env:SEAT_STRATEGY='v1'`.
 
 It asserts, every time:
 

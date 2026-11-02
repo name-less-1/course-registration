@@ -1,5 +1,5 @@
 /**
- * The README §4.3 invariants — the test suite every version (V0…V2) must pass.
+ * The invariants from PLAN §4.3 — the test suite every version (V0…V2) must pass.
  *
  * These run against a real app instance, a real Mongo replica set and a real Redis,
  * because the whole point of the project is what the storage engines do under

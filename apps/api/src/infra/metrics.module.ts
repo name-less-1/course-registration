@@ -2,7 +2,7 @@ import { Controller, Get, Header } from "@nestjs/common";
 import { Injectable, Module } from "@nestjs/common";
 import { Counter, collectDefaultMetrics, Registry } from "prom-client";
 
-/** Metric names follow README §16 C — the naming contract for every version's run. */
+/** Metric names follow PLAN §16 C — the naming contract for every version's run. */
 @Injectable()
 export class MetricsService {
   readonly registry = new Registry();

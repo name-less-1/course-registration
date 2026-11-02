@@ -22,7 +22,7 @@ export interface ClaimResult {
 }
 
 /**
- * The seat claim — the heart of the project (README §5).
+ * The seat claim — the heart of the project (PLAN §5).
  * Exactly one strategy is live per deployment, selected by SEAT_STRATEGY so the same
  * k6 workload can be replayed against every version and compared.
  */
@@ -55,7 +55,7 @@ export class RegistrationService {
           return await this.runV1(studentId, sectionId, idempotencyKey);
         default:
           throw new NotImplementedException(
-            `strategy ${this.strategy} lands in week 3 (README §10)`,
+            `strategy ${this.strategy} lands in week 3 (PLAN §10)`,
           );
       }
     } catch (err) {
@@ -180,7 +180,7 @@ export class RegistrationService {
   }
 
   /**
-   * V0 — naive read → check → write (README §5). Deliberately non-atomic.
+   * V0 — naive read → check → write (PLAN §5). Deliberately non-atomic.
    * Purpose: prove the oversell bug exists and record the latency floor.
    * Do not "fix" this: it is the control in the experiment.
    */

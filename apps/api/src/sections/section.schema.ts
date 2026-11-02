@@ -44,13 +44,13 @@ export class Section {
   @Prop({ type: Number, required: true, default: 0, min: 0 })
   seatsBooked: number;
 
-  /** Marks the 5% hot sections of the seed (README §7.1 80/20 skew). */
+  /** Marks the 5% hot sections of the seed (PLAN §7.1 80/20 skew). */
   @Prop({ type: Boolean, default: false })
   hot: boolean;
 }
 
 export const SectionSchema = SchemaFactory.createForClass(Section);
 
-// Catalogue lookups (README §4.2).
+// Catalogue lookups (PLAN §4.2).
 SectionSchema.index({ termId: 1, courseId: 1 });
 SectionSchema.index({ hot: 1 }, { partialFilterExpression: { hot: true } });

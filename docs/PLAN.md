@@ -500,13 +500,20 @@ defensible to a registrar. Keep it out of the critical path.
 - [ ] Eligibility pre-check (cached).
 - [x] Exactly-one-winner test; fill test.
 - [ ] Error taxonomy + metrics. _(partial: `11000 → 409`, created/conflict/error counters)_
-- [ ] ADR-0002 (transaction vs atomic guard).
+- [x] ADR-0002 (transaction vs atomic guard).
 
 **Gate:** 1 seat / 500 concurrent → exactly 1 success, 0 oversell. **Go/no-go.**
 
 > **Result (2026-11-02):** **go** — 1 winner on a 1-seat section, 30/30 on a 30-seat section,
 > zero oversell verified in Mongo, invariants green without editing an assertion. Cost: p99
 > 12.3 s on the contended fill (WriteConflict retry storm). Evidence: [`docs/report/v1-gate.md`](docs/report/v1-gate.md).
+
+**V1b also landed early (2026-11-03),** since V1's cost made the atomic guard the obvious next
+question: single-document `$expr` guard + compensating decrement, no transaction. Same invariants
+green, zero oversell in Mongo, and on a fixed-rate 500-student fill p99 drops from 13 465.9 ms to
+125.1 ms. Crash-consistency is *not* proven until the reconciler exists. Decision and trade-off:
+[`docs/adr/0002-transaction-vs-atomic-guard.md`](adr/0002-transaction-vs-atomic-guard.md);
+evidence: [`docs/report/v1b-gate.md`](report/v1b-gate.md).
 
 ### Week 3 — Nov 16–22 · V2 + convergence
 
@@ -521,7 +528,7 @@ defensible to a registrar. Keep it out of the critical path.
 
 ### Week 4 — Nov 23–29 · measure, write, ship
 
-- [ ] **V1b** *(optional)*.
+- [x] **V1b** *(optional)* — pulled forward and done 2026-11-03; see Week 2 and ADR-0002.
 - [ ] Full campaign: 100 → 500 → 1,000 → 2,000 (not 5k on a laptop).
 - [ ] Chaos #2 (kill after commit, before response).
 - [ ] Report: 3 versions, 3+ graphs, bottleneck analysis.

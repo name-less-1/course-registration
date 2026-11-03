@@ -53,6 +53,8 @@ export class RegistrationService {
           return await this.runV0(studentId, sectionId);
         case "v1":
           return await this.runV1(studentId, sectionId, idempotencyKey);
+        case "v1b":
+          return await this.runV1b(studentId, sectionId, idempotencyKey);
         default:
           throw new NotImplementedException(
             `strategy ${this.strategy} lands in week 3 (PLAN §10)`,
@@ -165,6 +167,91 @@ export class RegistrationService {
       throw err;
     } finally {
       await session.endSession();
+    }
+  }
+
+  /**
+   * V1b — single-document atomic guard + compensation (ADR-0002).
+   *
+   * The capacity decision lives in one document, so it does not need a transaction. The
+   * guard goes into the update predicate: if the increment applies, a seat was free at
+   * the moment of the write. There is no snapshot to go stale and no transaction body
+   * for the driver to replay, which is what V1's retry storm consisted of.
+   *
+   * What that buys is throughput. What it gives up is crash-atomicity: if the process
+   * dies between the increment and the insert, the seat stays counted but no row exists.
+   * That leak is in the safe direction (we under-admit, never oversell) and the
+   * reconciler closes it. Every non-crash failure is compensated inline.
+   */
+  private async runV1b(
+    studentId: string,
+    sectionId: string,
+    idempotencyKey?: string,
+  ): Promise<ClaimResult> {
+    if (idempotencyKey) {
+      const existing = await this.registrations
+        .findOne({ idempotencyKey })
+        .lean();
+      if (existing) return this.replay(existing, sectionId);
+    }
+
+    const sectionOid = new Types.ObjectId(sectionId);
+
+    const bumped = await this.sections
+      .findOneAndUpdate(
+        { _id: sectionOid, $expr: { $lt: ["$seatsBooked", "$capacity"] } },
+        { $inc: { seatsBooked: 1 } },
+        { returnDocument: "after", projection: { termId: 1 } },
+      )
+      .lean();
+
+    if (!bumped) {
+      // A full section and a missing one are different answers for the client, so the
+      // rejection path pays one extra index lookup to tell them apart.
+      const exists = await this.sections.exists({ _id: sectionOid });
+      throw exists
+        ? new ConflictException("section is full")
+        : new NotFoundException("section not found");
+    }
+
+    try {
+      const registration = await this.registrations.create({
+        studentId: new Types.ObjectId(studentId),
+        sectionId: sectionOid,
+        termId: bumped.termId,
+        status: "active",
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
+
+      this.metrics.count("created");
+      return {
+        registrationId: registration.id,
+        sectionId,
+        status: registration.status,
+      };
+    } catch (err) {
+      // The guard succeeded, so this seat is held. Give it back before rethrowing —
+      // the unique (studentId, sectionId) index guarantees a failed insert created no
+      // row, so this decrement cannot hand a seat to someone twice.
+      const duplicate = (err as { code?: number })?.code === 11000;
+      await this.sections.updateOne(
+        { _id: sectionOid },
+        { $inc: { seatsBooked: -1 } },
+      );
+      this.metrics.compensate(duplicate ? "duplicate" : "error");
+
+      // A duplicate key with a key attached means someone else won the same claim:
+      // answer with their row, the same as V1 does after its transaction aborts.
+      if (duplicate && idempotencyKey) {
+        const existing = await this.registrations
+          .findOne({ idempotencyKey })
+          .lean();
+        if (existing) {
+          this.metrics.count("created");
+          return this.replay(existing, sectionId);
+        }
+      }
+      throw err;
     }
   }
 

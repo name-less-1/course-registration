@@ -1,0 +1,10 @@
+{
+  "sectionId": "6ae96c5e5e1aabaac3cfe952",
+  "students": 500,
+  "created": 1,
+  "conflict": 499,
+  "other": 0,
+  "p50_ms": 65.05865,
+  "p95_ms": 117.02989,
+  "p99_ms": 125.98400699999999
+}

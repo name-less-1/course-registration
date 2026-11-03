@@ -104,7 +104,7 @@ capacity**. Verified directly in Mongo:
 cap 30  booked 367  active 367  oversell 337
 ```
 
-Raw summaries: [`evidence/`](./evidence/) — `herd-burst-*`, `herd-rate-*`.
+Raw summaries: [`evidence/`](./evidence/) — `v0-burst-*`, `v0-rate*`.
 
 The same section could not be oversold at a *steady* 100 req/s (30 created, 471
 conflicts): at low arrival rates the read-check-write completes fast enough to

@@ -14,12 +14,28 @@ export class MetricsService {
     registers: [this.registry],
   });
 
+  /**
+   * V1b/V2 hold a seat before the row exists, so a failed insert has to give it back.
+   * Counted separately from attempts: an attempt can be a conflict *and* a compensation,
+   * and the gap between the two is the price of not using a transaction.
+   */
+  readonly compensations = new Counter({
+    name: "seat_compensations_total",
+    help: "Held seats released because the registration was not committed",
+    labelNames: ["reason"] as const,
+    registers: [this.registry],
+  });
+
   constructor() {
     collectDefaultMetrics({ register: this.registry });
   }
 
   count(result: "created" | "conflict" | "error") {
     this.attempts.inc({ result });
+  }
+
+  compensate(reason: "duplicate" | "error") {
+    this.compensations.inc({ reason });
   }
 
   render() {

@@ -11,7 +11,7 @@ Redis-admission — and benchmarks each on the same workload, seed and hardware.
 interesting result is already clear: it is not that the correct version is correct, it is **what
 correctness costs**.
 
-> Status: Week 2 of 4. V0 and V1 are implemented and measured; V1b, V2 and the reconciler are next.
+> Status: Week 2 of 4. V0, V1 and V1b are implemented and measured; V2 and the reconciler are next.
 
 ---
 
@@ -45,6 +45,17 @@ becomes a `TransientTransactionError` and the driver replays the whole transacti
 1-seat case is 20× cheaper because 499 requests fail on a cheap snapshot read instead.
 
 That 20× gap is the project. V1b and V2 exist to close it without giving up zero oversell.
+
+**V1b already closes most of it.** Same 500 students, same section, offered at a fixed 100 claims/s
+so every request is served:
+
+| Section | V1 p50 | V1 p99 | V1b p50 | V1b p99 |
+|---|---|---|---|---|
+| 30 seats, 470 contended | 133.5 ms | **13 466 ms** | 91.2 ms | **125 ms** |
+
+Both versions sell exactly 30 seats and neither oversells. The difference is that V1 asks the
+driver to replay a transaction on every conflict, and V1b asks a single document to answer one
+question atomically ([ADR-0002](docs/adr/0002-transaction-vs-atomic-guard.md)).
 
 ## How it is proven
 
@@ -92,7 +103,7 @@ Full component and sequence diagrams: [`docs/architecture.md`](docs/architecture
 |---|---|---|---|
 | **V0** | read → check → write | "this oversells" | 367 registrations on 30 seats |
 | **V1** | multi-doc transaction, snapshot + majority | "correct, but contention-bound" | 0 oversell; p99 12.3 s on hot sections |
-| **V1b** | single-doc `$expr` guard + compensation | "faster, but leaks on crash" | *next* |
+| **V1b** | single-doc `$expr` guard + compensation | "faster, but leaks on crash" | 0 oversell; **p99 125 ms** on the fill where V1 took 13.5 s |
 | **V2** | Redis Lua `DECR`-with-floor + reconciler | "high throughput, eventually consistent" | *next* |
 
 ## Repo layout
@@ -151,6 +162,7 @@ consumed the seats is meaningless.
 | [`docs/architecture.md`](docs/architecture.md) | components, request path, measurement loop |
 | [`docs/report/v0-gate.md`](docs/report/v0-gate.md) | the oversell, quantified, plus the baseline |
 | [`docs/report/v1-gate.md`](docs/report/v1-gate.md) | zero oversell and the price of it |
+| [`docs/report/v1b-gate.md`](docs/report/v1b-gate.md) | the same guarantee without the transaction |
 | [`docs/report/evidence/`](docs/report/evidence/) | raw k6 summaries and failing-test captures |
 | [`docs/adr/`](docs/adr/) | architecture decision records |
 

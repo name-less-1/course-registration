@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
-import { HydratedDocument, Types } from "mongoose";
+import { HydratedDocument, SchemaTypes, Types } from "mongoose";
 
 export type SectionDocument = HydratedDocument<Section>;
 
@@ -22,10 +22,12 @@ export const ScheduleSchema = SchemaFactory.createForClass(Schedule);
 
 @Schema({ timestamps: true, collection: "sections" })
 export class Section {
-  @Prop({ type: Types.ObjectId, ref: "Course", required: true })
+  // `SchemaTypes.ObjectId`, not `Types.ObjectId` — the latter resolves to Mixed and
+  // disables casting. See the note in registration.schema.ts.
+  @Prop({ type: SchemaTypes.ObjectId, ref: "Course", required: true })
   courseId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: "Term", required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: "Term", required: true })
   termId: Types.ObjectId;
 
   @Prop({ type: String, required: true })

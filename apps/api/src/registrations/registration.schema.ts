@@ -1,18 +1,22 @@
 import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
-import { HydratedDocument, Types } from "mongoose";
+import { HydratedDocument, SchemaTypes, Types } from "mongoose";
 import { REGISTRATION_STATUSES, RegistrationStatus } from "@seatlock/shared";
 
 export type RegistrationDocument = HydratedDocument<Registration>;
 
+// NOTE: the type must be `SchemaTypes.ObjectId`, not `Types.ObjectId`. The latter is the
+// BSON class; Mongoose does not recognise it as a schema type and silently falls back to
+// Mixed, which disables casting — so `find({ studentId: "<hex>" })` matched nothing and
+// GET /registrations/mine returned [] while the rows were plainly in Mongo.
 @Schema({ timestamps: true, collection: "registrations" })
 export class Registration {
-  @Prop({ type: Types.ObjectId, ref: "User", required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: "User", required: true })
   studentId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: "Section", required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: "Section", required: true })
   sectionId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: "Term", required: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: "Term", required: true })
   termId: Types.ObjectId;
 
   @Prop({ type: String, required: true, enum: REGISTRATION_STATUSES, default: "active" })

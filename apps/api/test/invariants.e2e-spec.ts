@@ -258,4 +258,44 @@ describe(`invariants (${strategy})`, () => {
     // The counter must not be inflated by the 49 replays that were rolled back.
     expect(observed.seatsBooked).toBe(1);
   });
+
+  /**
+   * Read-back. The claim paths always pass `new Types.ObjectId(...)` explicitly, so they
+   * survive a schema that cannot cast; the read path does not — it queries with the JWT's
+   * `sub`, a plain hex string. That asymmetry let a Mixed-typed `studentId` return [] for
+   * a student who was demonstrably registered. This test is the guard on the read side.
+   */
+  it("read-back: GET /registrations/mine shows the claim, scoped to that student", async () => {
+    const mySection = await makeSection(5);
+    const otherSection = await makeSection(5);
+    const me = new Types.ObjectId().toHexString();
+    const other = new Types.ObjectId().toHexString();
+    const stats = { retries: 0 };
+
+    expect(await claim(tokenFor(me), mySection, stats)).toBe(201);
+    expect(await claim(tokenFor(other), otherSection, stats)).toBe(201);
+
+    const res = await fetch(`${baseUrl}/registrations/mine`, {
+      headers: { authorization: `Bearer ${tokenFor(me)}` },
+    });
+    const rows = (await res.json()) as Array<{
+      sectionId: string;
+      status: string;
+    }>;
+
+    const observed = {
+      status: res.status,
+      rows: rows.length,
+      sectionId: rows[0]?.sectionId,
+      statuses: rows.map((r) => r.status),
+    };
+    // eslint-disable-next-line no-console
+    console.log("read-back", observed);
+
+    expect(res.status).toBe(200);
+    // Exactly one row: mine, not the other student's.
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sectionId).toBe(mySection);
+    expect(rows[0].status).toBe("active");
+  });
 });

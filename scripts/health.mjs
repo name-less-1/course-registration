@@ -1,5 +1,5 @@
 /**
- * Infra health check — the gate for the 1-day spike (README §10, Week 1).
+ * Infra health check — the gate for the 1-day spike (PLAN §10, Week 1).
  * Verifies, against the real services:
  *   1. Mongo is up and running as a replica set (transactions require it),
  *   2. a multi-doc-less transaction round-trip commits,
@@ -29,6 +29,14 @@ const fail = (msg) => {
   failures += 1;
   console.log(`  FAIL ${msg}`);
 };
+
+/** Driver errors (ioredis AggregateError especially) arrive multi-line; one line is the point. */
+const oneLine = (msg) => String(msg).split("\n")[0].trim();
+
+/** Turn "connection refused" into the command that fixes it. */
+const HINT_FOR_UNREACHABLE =
+  "  -> infra not reachable; start it with: pnpm infra:up";
+const UNREACHABLE = /ECONNREFUSED|Connection is closed|ENOTFOUND|ETIMEDOUT|getaddrinfo/i;
 
 async function checkMongo() {
   const client = new MongoClient(MONGO_URI, { serverSelectionTimeoutMS: 4000 });
@@ -96,7 +104,8 @@ for (const [label, check] of [
   try {
     await check();
   } catch (err) {
-    fail(`${label}: ${err.message}`);
+    const reason = oneLine(err.message);
+    fail(`${label}: ${reason}${UNREACHABLE.test(reason) ? HINT_FOR_UNREACHABLE : ""}`);
   }
 }
 

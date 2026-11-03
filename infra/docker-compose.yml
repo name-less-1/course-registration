@@ -7,6 +7,8 @@ services:
   mongo:
     image: mongo:7
     container_name: seatlock-mongo
+    # Survive a Docker Desktop restart instead of waiting to be started by hand.
+    restart: unless-stopped
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
@@ -38,6 +40,9 @@ services:
   redis:
     image: redis:7-alpine
     container_name: seatlock-redis
+    # Counter durability across restarts is NOT promised: a lost counter is rebuilt from
+    # Mongo by the reconciler (ADR-0002), so no AOF here on purpose.
+    restart: unless-stopped
     ports:
       - "6379:6379"
     volumes:

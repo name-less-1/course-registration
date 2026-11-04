@@ -9,9 +9,9 @@ const envSchema = z.object({
   MONGO_URI: z
     .string()
     .default(
-      "mongodb://localhost:27017/seatlock?replicaSet=rs0&directConnection=true",
+      "mongodb://127.0.0.1:27018/seatlock?replicaSet=rs0&directConnection=true",
     ),
-  REDIS_URL: z.string().default("redis://localhost:6379"),
+  REDIS_URL: z.string().default("redis://127.0.0.1:6379"),
 
   JWT_ACCESS_SECRET: z.string().default("dev-access-secret"),
   JWT_REFRESH_SECRET: z.string().default("dev-refresh-secret"),
@@ -19,7 +19,7 @@ const envSchema = z.object({
   JWT_REFRESH_TTL: z.string().default("7d"),
 
   /** Seat-claim implementation under test: v0 | v1 | v1b | v2 (PLAN §5). */
-  SEAT_STRATEGY: z.enum(["v0", "v1", "v1b", "v2"]).default("v0"),
+  SEAT_STRATEGY: z.enum(["v0", "v1", "v1b"]).default("v0"),
   /** Chaos flag (PLAN §8): kill after Redis DECR, before Mongo commit. */
   FAIL_AFTER_REDIS_DECR: z
     .string()

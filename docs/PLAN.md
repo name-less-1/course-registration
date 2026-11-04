@@ -655,8 +655,8 @@ FAIL_AFTER_REDIS_DECR=1 pnpm --filter api start
 ### B. Environment
 
 ```sh
-MONGO_URI=mongodb://localhost:27017/seatlock?replicaSet=rs0
-REDIS_URL=redis://localhost:6379
+MONGO_URI=mongodb://127.0.0.1:27018/seatlock?replicaSet=rs0
+REDIS_URL=redis://127.0.0.1:6379
 JWT_ACCESS_SECRET=...
 JWT_REFRESH_SECRET=...
 PORT=3001

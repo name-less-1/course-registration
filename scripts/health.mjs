@@ -13,8 +13,8 @@ import Redis from "ioredis";
 
 const MONGO_URI =
   process.env.MONGO_URI ??
-  "mongodb://localhost:27017/seatlock?replicaSet=rs0&directConnection=true";
-const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
+  "mongodb://127.0.0.1:27018/seatlock?replicaSet=rs0&directConnection=true";
+const REDIS_URL = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
 
 const LUA_DECR_FLOOR = `
   local v = tonumber(redis.call('GET', KEYS[1]) or '0')

@@ -38,10 +38,21 @@ flowchart LR
 
 Why a single-node replica set rather than a standalone `mongod`: transactions
 and change streams require it, and V1's correctness argument depends on
-`withTransaction`. The member is advertised as `localhost:27017` so host-run
-processes can connect with `directConnection=true`; a containerised API would
-need the RS re-initiated with reachable hostnames — which is why `api` and `web`
-still run on the host.
+`withTransaction`. The member is advertised as `localhost:27017` inside the
+replica set so host-run processes can connect with `directConnection=true`; a
+containerised API would need the RS re-initiated with reachable hostnames — which
+is why `api` and `web` still run on the host.
+
+Docker publishes Mongo on **27018**, and every URI pins **127.0.0.1** rather than
+`localhost`. Both are deliberate. This machine had a native standalone MongoDB
+Windows service on `127.0.0.1:27017`, and Node's happy-eyeballs picks `::1` or
+`127.0.0.1` per socket, so `localhost:27017` reached the `rs0` container on some
+connections and the standalone on others — which showed up under concurrent load
+as `Transaction numbers are only allowed on a replica set member or mongos` and
+`section not found`. That service is now stopped and disabled, so nothing is
+racing for 27017 today; the port split stays anyway, because "one container per
+port you control" is cheaper to keep than to re-diagnose if a MongoDB install
+ever returns.
 
 ## The claim path (V0, the control)
 

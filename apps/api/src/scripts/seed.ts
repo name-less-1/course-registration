@@ -19,7 +19,7 @@ import {
 
 const MONGO_URI =
   process.env.MONGO_URI ??
-  "mongodb://localhost:27017/seatlock?replicaSet=rs0&directConnection=true";
+  "mongodb://127.0.0.1:27018/seatlock?replicaSet=rs0&directConnection=true";
 const SEED = Number(process.env.SEED ?? 42);
 const STUDENTS = Number(process.env.STUDENTS ?? 10_000);
 

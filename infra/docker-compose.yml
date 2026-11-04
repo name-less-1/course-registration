@@ -4,6 +4,12 @@ services:
   # Single-node replica set: transactions require RS, and this is load-bearing
   # for V1/README §5. Member is advertised as localhost:27017 so host-run apps
   # connect with ?directConnection=true. Containerised API would need a 3-node RS.
+  #
+  # Published on 27018, not 27017: this machine ran a native standalone MongoDB
+  # Windows service on 127.0.0.1:27017 (now stopped + disabled), and Node's
+  # happy-eyeballs picks between ::1 and 127.0.0.1 per socket — so `localhost:27017`
+  # reached the rs0 container on some connections and an empty standalone on
+  # others. Never share a port with a service you do not control.
   mongo:
     image: mongo:7
     container_name: seatlock-mongo
@@ -11,7 +17,7 @@ services:
     restart: unless-stopped
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:

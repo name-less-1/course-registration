@@ -5,6 +5,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import type Redis from "ioredis";
@@ -12,7 +13,7 @@ import { REDIS } from "../infra/redis.module";
 import { Section, SectionDocument } from "../sections/section.schema";
 
 /** What the gate decided for one claim. */
-export type GateResult = "admitted" | "rejected" | "bypassed";
+export type GateResult = "admitted" | "rejected" | "bypassed" | "unavailable";
 
 export interface GateDecision {
   result: GateResult;
@@ -31,10 +32,16 @@ export interface GateDecision {
  * observe the last seat.
  *
  * The gate is an *optimisation*, not the source of truth. Mongo plus the V1b guard still
- * decides who wins, and that is what makes the degraded path safe: when Redis cannot
- * answer, the claim is bypassed to V1b (counted as `bypassed`). Throughput falls to
- * V1b's; correctness does not. Nothing on the Redis path can deny a seat that exists,
- * or grant one that does not.
+ * decides who wins, which is what makes both failure modes defensible:
+ *
+ *   SEAT_FAIL_MODE=open   (V2a) — Redis unavailable: log, count `bypassed`, fall through
+ *                                 to V1b. Throughput degrades to V1b's; correctness does
+ *                                 not. Nothing on the Redis path can deny a seat that
+ *                                 exists, or grant one that does not.
+ *   SEAT_FAIL_MODE=closed (V2b) — Redis unavailable: shed the claim with a 503, counted
+ *                                 as `unavailable`. Loud, visible, and it takes
+ *                                 registration down — which is the honest price of not
+ *                                 trusting a degraded cache.
  *
  * Keys per section (both seeded lazily from Mongo, so a cold Redis is not a wrong Redis):
  *   seatlock:seat:{id}           remaining seats (the budget the script decrements)
@@ -43,6 +50,7 @@ export interface GateDecision {
 @Injectable()
 export class SeatGateService implements OnModuleInit {
   private readonly logger = new Logger("SeatGate");
+  private readonly failMode: "open" | "closed";
   /** Latched so an outage logs on transition, not once per claim. */
   private degraded = false;
 
@@ -50,7 +58,10 @@ export class SeatGateService implements OnModuleInit {
     @Inject(REDIS) private readonly redis: Redis,
     @InjectModel(Section.name)
     private readonly sections: Model<SectionDocument>,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.failMode = config.getOrThrow<"open" | "closed">("SEAT_FAIL_MODE");
+  }
 
   onModuleInit(): void {
     // defineCommand goes through EVALSHA and re-sends the body on NOSCRIPT, so a Redis
@@ -67,6 +78,10 @@ export class SeatGateService implements OnModuleInit {
       numberOfKeys: 1,
       lua: LUA_CLOSE,
     });
+  }
+
+  get mode(): "open" | "closed" {
+    return this.failMode;
   }
 
   /** Reserve one seat, or say no. Never throws for a Redis problem — that is the point. */
@@ -162,11 +177,15 @@ export class SeatGateService implements OnModuleInit {
   private degrade(reason: string): GateDecision {
     if (!this.degraded) {
       this.degraded = true;
-      this.logger.warn(
-        `gate unavailable (${reason}) - bypassing to V1b (claims continue; throughput = V1b)`,
-      );
+      const outcome =
+        this.failMode === "open"
+          ? "bypassing to V1b (claims continue; throughput = V1b)"
+          : "shedding claims with 503 (registration is down)";
+      this.logger.warn(`gate unavailable (${reason}) - ${outcome}`);
     }
-    return { result: "bypassed", reason };
+    return this.failMode === "open"
+      ? { result: "bypassed", reason }
+      : { result: "unavailable", reason };
   }
 
   private recovered<T extends GateDecision>(decision: T): T {

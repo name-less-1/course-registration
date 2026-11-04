@@ -20,6 +20,12 @@ const envSchema = z.object({
 
   /** Seat-claim implementation under test: v0 | v1 | v1b | v2 (PLAN §5). */
   SEAT_STRATEGY: z.enum(["v0", "v1", "v1b", "v2"]).default("v0"),
+  /**
+   * V2's Redis fail mode (see seat-gate.service.ts).
+   *   open   (V2a) - gate bypassed, claims fall through to V1b: throughput degrades.
+   *   closed (V2b) - claims shed with 503: registration is down, loudly.
+   */
+  SEAT_FAIL_MODE: z.enum(["open", "closed"]).default("open"),
   /** Chaos flag (PLAN §8): kill after Redis DECR, before Mongo commit. */
   FAIL_AFTER_REDIS_DECR: z
     .string()

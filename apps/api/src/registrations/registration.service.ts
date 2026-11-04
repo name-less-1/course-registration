@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   NotImplementedException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectConnection, InjectModel } from "@nestjs/mongoose";
@@ -69,6 +70,11 @@ export class RegistrationService {
           );
       }
     } catch (err) {
+      // A shed claim never reached a seat: it is not a conflict and not an error.
+      if (err instanceof ServiceUnavailableException) {
+        this.metrics.count("shed");
+        throw err;
+      }
       // The (studentId, sectionId) unique index is the last line of defence. Surface it
       // as 409, not 500 — a duplicate is a client-visible outcome, not a server fault.
       if ((err as { code?: number })?.code === 11000) {
@@ -87,10 +93,6 @@ export class RegistrationService {
    * section is refused without a Mongo round trip. V1b still decides who wins; the gate
    * only decides who gets to try. That is deliberate: it means neither a stale counter
    * nor a missing Redis can produce a wrong registration.
-   *
-   * Fail-open (V2a): when Redis cannot answer, the claim is *bypassed* straight to V1b.
-   * Registration keeps working at V1b's throughput instead of failing, and it stays
-   * correct because the gate was never the source of truth.
    */
   private async runV2(
     studentId: string,
@@ -111,6 +113,12 @@ export class RegistrationService {
     if (decision.result === "rejected") {
       // No Mongo call at all: this is the whole point of the gate.
       throw new ConflictException(SECTION_FULL);
+    }
+    if (decision.result === "unavailable") {
+      // V2b: refusing to guess. Loud by design, and counted as shed, not conflict.
+      throw new ServiceUnavailableException(
+        "seat gate unavailable; registration is paused",
+      );
     }
 
     const admitted = decision.result === "admitted";

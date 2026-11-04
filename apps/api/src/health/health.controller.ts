@@ -29,6 +29,7 @@ export class HealthController {
     ]);
 
     const strategy = this.config.get<string>("SEAT_STRATEGY");
+    const failMode = this.config.get<string>("SEAT_FAIL_MODE");
 
     return {
       status: mongo === "ok" && redis === "ok" ? "ok" : "degraded",
@@ -40,7 +41,12 @@ export class HealthController {
       gate:
         strategy !== "v2"
           ? "not-used"
-          : { state: redis === "ok" ? "active" : "bypassed" },
+          : redis === "ok"
+            ? { mode: failMode, state: "active" }
+            : {
+                mode: failMode,
+                state: failMode === "open" ? "bypassed" : "shedding",
+              },
     };
   }
 }

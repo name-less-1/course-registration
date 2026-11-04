@@ -27,13 +27,13 @@ export class MetricsService {
   });
 
   /**
-   * V2's admission gate. `admitted`/`rejected` are PLAN §16 C; `bypassed` is this build's
-   * addition, and it is the one that tells you Redis is degraded rather than the section
-   * being full.
+   * V2's admission gate. `admitted`/`rejected` are PLAN §16 C; `bypassed` (fail-open)
+   * and `unavailable` (fail-closed) are this build's additions, and they are the pair
+   * that tells you Redis is degraded rather than the section being full.
    */
   readonly redisClaims = new Counter({
     name: "redis_claims_total",
-    help: "V2 Lua admission-gate decisions, including the degraded path",
+    help: "V2 Lua admission-gate decisions, including the degraded paths",
     labelNames: ["result"] as const,
     registers: [this.registry],
   });
@@ -42,11 +42,11 @@ export class MetricsService {
     collectDefaultMetrics({ register: this.registry });
   }
 
-  count(result: "created" | "conflict" | "error") {
+  count(result: "created" | "conflict" | "shed" | "error") {
     this.attempts.inc({ result });
   }
 
-  redisClaim(result: "admitted" | "rejected" | "bypassed") {
+  redisClaim(result: "admitted" | "rejected" | "bypassed" | "unavailable") {
     this.redisClaims.inc({ result });
   }
 

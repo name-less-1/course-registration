@@ -28,11 +28,19 @@ export class HealthController {
         .catch((err: Error) => `error: ${err.message}`),
     ]);
 
+    const strategy = this.config.get<string>("SEAT_STRATEGY");
+
     return {
       status: mongo === "ok" && redis === "ok" ? "ok" : "degraded",
       mongo,
       redis,
-      strategy: this.config.get<string>("SEAT_STRATEGY"),
+      strategy,
+      // Under V2 a missing Redis is not the same as a broken service: it says which of
+      // the two, so an outage is never mistaken for a registration bug.
+      gate:
+        strategy !== "v2"
+          ? "not-used"
+          : { state: redis === "ok" ? "active" : "bypassed" },
     };
   }
 }

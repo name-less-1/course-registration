@@ -13,13 +13,18 @@ import {
   RegistrationDocument,
 } from "./registration.schema";
 import { Section, SectionDocument } from "../sections/section.schema";
+import { SeatGateService } from "./seat-gate.service";
 import { MetricsService } from "../infra/metrics.module";
+
+/** The 409 message used by every version, so the V2 gate can tell "full" from "duplicate". */
+const SECTION_FULL = "section is full";
 
 export interface ClaimResult {
   registrationId: string;
   sectionId: string;
   status: string;
 }
+
 
 /**
  * The seat claim — the heart of the project (PLAN §5).
@@ -38,6 +43,7 @@ export class RegistrationService {
     @InjectConnection() private readonly connection: Connection,
     config: ConfigService,
     private readonly metrics: MetricsService,
+    private readonly gate: SeatGateService,
   ) {
     this.strategy = config.getOrThrow<SeatStrategy>("SEAT_STRATEGY");
   }
@@ -55,6 +61,8 @@ export class RegistrationService {
           return await this.runV1(studentId, sectionId, idempotencyKey);
         case "v1b":
           return await this.runV1b(studentId, sectionId, idempotencyKey);
+        case "v2":
+          return await this.runV2(studentId, sectionId, idempotencyKey);
         default:
           throw new NotImplementedException(
             `strategy ${this.strategy} lands in week 3 (PLAN §10)`,
@@ -68,6 +76,54 @@ export class RegistrationService {
         throw new ConflictException("already registered for this section");
       }
       this.metrics.count(err instanceof ConflictException ? "conflict" : "error");
+      throw err;
+    }
+  }
+
+  /**
+   * V2 — Redis admission gate in front of V1b (PLAN §5).
+   *
+   * The gate answers "is there a seat left" from a Lua-maintained counter, so a full
+   * section is refused without a Mongo round trip. V1b still decides who wins; the gate
+   * only decides who gets to try. That is deliberate: it means neither a stale counter
+   * nor a missing Redis can produce a wrong registration.
+   *
+   * Fail-open (V2a): when Redis cannot answer, the claim is *bypassed* straight to V1b.
+   * Registration keeps working at V1b's throughput instead of failing, and it stays
+   * correct because the gate was never the source of truth.
+   */
+  private async runV2(
+    studentId: string,
+    sectionId: string,
+    idempotencyKey?: string,
+  ): Promise<ClaimResult> {
+    // A replay must not consume a second budget unit. Same fast path as V1/V1b.
+    if (idempotencyKey) {
+      const existing = await this.registrations
+        .findOne({ idempotencyKey })
+        .lean();
+      if (existing) return this.replay(existing, sectionId);
+    }
+
+    const decision = await this.gate.admit(sectionId);
+    this.metrics.redisClaim(decision.result);
+
+    if (decision.result === "rejected") {
+      // No Mongo call at all: this is the whole point of the gate.
+      throw new ConflictException(SECTION_FULL);
+    }
+
+    const admitted = decision.result === "admitted";
+    try {
+      return await this.runV1b(studentId, sectionId, idempotencyKey);
+    } catch (err) {
+      if (admitted) {
+        // V1b compensates Mongo on every failure, so the gate must give its unit back for
+        // the same reason. "Full" is the exception: the budget was stale-high, so the
+        // truthful repair is to collapse it, not to inflate it by one.
+        if (isSectionFull(err)) await this.gate.close(sectionId);
+        else await this.gate.release(sectionId);
+      }
       throw err;
     }
   }
@@ -112,7 +168,7 @@ export class RegistrationService {
             .lean();
           if (!section) throw new NotFoundException("section not found");
           if (section.seatsBooked >= section.capacity) {
-            throw new ConflictException("section is full");
+            throw new ConflictException(SECTION_FULL);
           }
 
           // Guard and increment in one write, so even a snapshot read cannot be stale.
@@ -122,7 +178,7 @@ export class RegistrationService {
             { session },
           );
           if (bumped.modifiedCount !== 1) {
-            throw new ConflictException("section is full");
+            throw new ConflictException(SECTION_FULL);
           }
 
           const [registration] = await this.registrations.create(
@@ -210,7 +266,7 @@ export class RegistrationService {
       // rejection path pays one extra index lookup to tell them apart.
       const exists = await this.sections.exists({ _id: sectionOid });
       throw exists
-        ? new ConflictException("section is full")
+        ? new ConflictException(SECTION_FULL)
         : new NotFoundException("section not found");
     }
 
@@ -278,7 +334,7 @@ export class RegistrationService {
     const section = await this.sections.findById(sectionId).lean();
     if (!section) throw new NotFoundException("section not found");
     if (section.seatsBooked >= section.capacity) {
-      throw new ConflictException("section is full");
+      throw new ConflictException(SECTION_FULL);
     }
 
     await this.sections.updateOne(
@@ -299,3 +355,19 @@ export class RegistrationService {
     };
   }
 }
+
+/**
+ * Distinguish "the section is full" from "already registered" on a V1b failure: the V2
+ * gate repairs the first (its budget was stale) and compensates the second (symmetric
+ * with V1b's own Mongo compensation). Both are ConflictExceptions, hence the message.
+ */
+function isSectionFull(err: unknown): boolean {
+  if (!(err instanceof ConflictException)) return false;
+  const response = err.getResponse();
+  const text =
+    typeof response === "string"
+      ? response
+      : String((response as { message?: unknown }).message ?? "");
+  return text === SECTION_FULL;
+}
+

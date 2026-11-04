@@ -7,6 +7,7 @@ import {
 import { Section, SectionSchema } from "../sections/section.schema";
 import { RegistrationController } from "./registration.controller";
 import { RegistrationService } from "./registration.service";
+import { SeatGateService } from "./seat-gate.service";
 import { MetricsModule } from "../infra/metrics.module";
 
 @Module({
@@ -18,6 +19,6 @@ import { MetricsModule } from "../infra/metrics.module";
     MetricsModule,
   ],
   controllers: [RegistrationController],
-  providers: [RegistrationService],
+  providers: [RegistrationService, SeatGateService],
 })
 export class RegistrationModule {}

@@ -38,15 +38,63 @@ const rng = makeRng(SEED);
 const randInt = (min: number, max: number) =>
   Math.floor(rng() * (max - min + 1)) + min;
 
-const DEPARTMENTS = [
-  "Computer Science",
-  "Mathematics",
-  "Physics",
-  "Economics",
-  "History",
-  "Biology",
-  "Philosophy",
-  "Sociology",
+/**
+ * A catalogue that reads like one. The generated version ("Introduction to History 12")
+ * made every screenshot look synthetic, which is a bad trade for a demo surface — the
+ * data is the same shape, only the strings are real.
+ *
+ * Kept: 40 courses, 5 sections each, the 80/20 hot skew, the 1-seat race section.
+ * Not kept: the random credits — a 2-credit "Operating Systems" is the kind of detail
+ * that quietly signals the dataset was fabricated.
+ */
+const COURSES = [
+  { code: "CS201", title: "Data Structures and Algorithms", department: "Computer Science", credits: 4 },
+  { code: "CS301", title: "Operating Systems", department: "Computer Science", credits: 4 },
+  { code: "CS342", title: "Database Systems", department: "Computer Science", credits: 3 },
+  { code: "CS355", title: "Distributed Systems", department: "Computer Science", credits: 3 },
+  { code: "CS372", title: "Machine Learning", department: "Computer Science", credits: 3 },
+
+  { code: "MA102", title: "Calculus II", department: "Mathematics", credits: 4 },
+  { code: "MA204", title: "Probability and Statistics", department: "Mathematics", credits: 4 },
+  { code: "MA221", title: "Linear Algebra", department: "Mathematics", credits: 3 },
+  { code: "MA310", title: "Numerical Methods", department: "Mathematics", credits: 3 },
+  { code: "MA402", title: "Real Analysis", department: "Mathematics", credits: 4 },
+
+  { code: "PH101", title: "Mechanics", department: "Physics", credits: 4 },
+  { code: "PH210", title: "Electromagnetism", department: "Physics", credits: 4 },
+  { code: "PH233", title: "Thermal Physics", department: "Physics", credits: 3 },
+  { code: "PH301", title: "Quantum Mechanics I", department: "Physics", credits: 4 },
+  { code: "PH340", title: "Solid State Physics", department: "Physics", credits: 3 },
+
+  { code: "EC101", title: "Principles of Microeconomics", department: "Economics", credits: 4 },
+  { code: "EC102", title: "Principles of Macroeconomics", department: "Economics", credits: 4 },
+  { code: "EC210", title: "Intermediate Microeconomics", department: "Economics", credits: 3 },
+  { code: "EC305", title: "Econometrics", department: "Economics", credits: 4 },
+  { code: "EC412", title: "Development Economics", department: "Economics", credits: 3 },
+
+  { code: "HI105", title: "World History to 1500", department: "History", credits: 3 },
+  { code: "HI210", title: "Modern South Asia", department: "History", credits: 3 },
+  { code: "HI236", title: "Empires and Colonies", department: "History", credits: 3 },
+  { code: "HI318", title: "History of Science", department: "History", credits: 3 },
+  { code: "HI401", title: "Historiography", department: "History", credits: 4 },
+
+  { code: "BI101", title: "Cell Biology", department: "Biology", credits: 4 },
+  { code: "BI210", title: "Genetics", department: "Biology", credits: 4 },
+  { code: "BI245", title: "Ecology", department: "Biology", credits: 3 },
+  { code: "BI320", title: "Molecular Biology", department: "Biology", credits: 4 },
+  { code: "BI350", title: "Neurobiology", department: "Biology", credits: 3 },
+
+  { code: "PL101", title: "Introduction to Philosophy", department: "Philosophy", credits: 3 },
+  { code: "PL204", title: "Ethics", department: "Philosophy", credits: 3 },
+  { code: "PL216", title: "Logic", department: "Philosophy", credits: 4 },
+  { code: "PL330", title: "Philosophy of Mind", department: "Philosophy", credits: 3 },
+  { code: "PL405", title: "Epistemology", department: "Philosophy", credits: 3 },
+
+  { code: "SO101", title: "Introduction to Sociology", department: "Sociology", credits: 3 },
+  { code: "SO212", title: "Social Stratification", department: "Sociology", credits: 3 },
+  { code: "SO230", title: "Urban Sociology", department: "Sociology", credits: 3 },
+  { code: "SO315", title: "Research Methods", department: "Sociology", credits: 4 },
+  { code: "SO410", title: "Sociology of Technology", department: "Sociology", credits: 3 },
 ];
 const INSTRUCTORS = [
   "Dr. A. Igarashi",
@@ -58,7 +106,14 @@ const INSTRUCTORS = [
   "Dr. K. Mensah",
   "Prof. J. Silva",
 ];
-const DAYS = [["Mon", "Wed"], ["Tue", "Thu"], ["Mon", "Wed", "Fri"], ["Wed"]];
+/** One weekly slot per section of a course, so two sections of the same course always clash. */
+const SLOTS = [
+  { days: ["Mon", "Wed"], start: "09:00", end: "10:30" },
+  { days: ["Tue", "Thu"], start: "11:00", end: "12:30" },
+  { days: ["Mon", "Wed", "Fri"], start: "14:00", end: "15:00" },
+  { days: ["Wed"], start: "16:00", end: "18:00" },
+  { days: ["Fri"], start: "10:00", end: "12:00" },
+];
 
 async function main() {
   console.log(`connecting to ${MONGO_URI}`);
@@ -92,12 +147,7 @@ async function main() {
 
   // ---- Courses (40) -------------------------------------------------------
   const courses = await CourseModel.insertMany(
-    Array.from({ length: 40 }, (_, i) => ({
-      code: `${DEPARTMENTS[i % DEPARTMENTS.length].slice(0, 2).toUpperCase()}${101 + i}`,
-      title: `Introduction to ${DEPARTMENTS[i % DEPARTMENTS.length]} ${i + 1}`,
-      credits: randInt(2, 4),
-      department: DEPARTMENTS[i % DEPARTMENTS.length],
-    })),
+    COURSES,
   );
 
   // The 1-seat cannon: a single section reserved for exactly-one-winner tests.
@@ -109,25 +159,23 @@ async function main() {
   });
 
   // ---- Sections (200 + 1 race section) ------------------------------------
+  // Every course gets one section in each weekly slot; every fourth course has a hot
+  // (high-demand) section, which spreads the 80/20 skew across the catalogue instead of
+  // piling all ten onto two courses.
   const sectionDocs: Record<string, unknown>[] = [];
-  for (let i = 0; i < 200; i++) {
-    const course = courses[i % courses.length];
-    // 5% hot sections (PLAN §7.1): index % 20 === 0 → exactly 10.
-    const hot = i % 20 === 0;
-    sectionDocs.push({
-      courseId: course._id,
-      termId: term._id,
-      instructor: INSTRUCTORS[i % INSTRUCTORS.length],
-      schedule: {
-        days: DAYS[i % DAYS.length],
-        start: `${8 + (i % 8)}:00`,
-        end: `${9 + (i % 8)}:30`,
-        room: `B${100 + i}`,
-      },
-      capacity: hot ? randInt(20, 60) : randInt(20, 120),
-      seatsBooked: 0,
-      hot,
-    });
+  for (let c = 0; c < courses.length; c++) {
+    for (let s = 0; s < SLOTS.length; s++) {
+      const hot = c % 4 === 0 && s === 0;
+      sectionDocs.push({
+        courseId: courses[c]._id,
+        termId: term._id,
+        instructor: INSTRUCTORS[(c + s) % INSTRUCTORS.length],
+        schedule: { ...SLOTS[s], room: `B${100 + c * SLOTS.length + s}` },
+        capacity: hot ? randInt(20, 60) : randInt(20, 120),
+        seatsBooked: 0,
+        hot,
+      });
+    }
   }
   sectionDocs.push({
     courseId: raceCourse._id,

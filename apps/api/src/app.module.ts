@@ -9,6 +9,7 @@ import { AuthModule } from "./auth/auth.module";
 import { CoursesModule } from "./courses/courses.module";
 import { SectionsModule } from "./sections/sections.module";
 import { RegistrationModule } from "./registrations/registration.module";
+import { TermsModule } from "./terms/terms.module";
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { RegistrationModule } from "./registrations/registration.module";
     CoursesModule,
     SectionsModule,
     RegistrationModule,
+    TermsModule,
   ],
   controllers: [HealthController],
 })

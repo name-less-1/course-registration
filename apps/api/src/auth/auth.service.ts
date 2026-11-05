@@ -17,8 +17,17 @@ export interface AuthTokens {
   refreshToken: string;
 }
 
+/** The account shape the web client sees. Never contains the password hash. */
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: Role;
+  studentId?: string;
+  priorityTier: number;
+}
+
 export interface AuthResult extends AuthTokens {
-  user: { id: string; email: string; role: Role };
+  user: AuthUser;
 }
 
 @Injectable()
@@ -51,8 +60,7 @@ export class AuthService {
     return this.toAuthResult(user);
   }
 
-  async refresh(refreshToken: string): Promise<AuthResult> {
-    let payload: { sub: string };
+  async refresh(refreshToken: string): Promise<AuthResult> {    let payload: { sub: string };
     try {
       payload = await this.jwt.verifyAsync(refreshToken, {
         secret: this.config.getOrThrow<string>("JWT_REFRESH_SECRET"),
@@ -63,6 +71,19 @@ export class AuthService {
     const user = await this.users.findById(payload.sub);
     if (!user) throw new UnauthorizedException("user no longer exists");
     return this.toAuthResult(user);
+  }
+
+  /** The caller's own account — what `GET /auth/me` returns. Never includes the hash. */
+  async profile(userId: string): Promise<AuthUser> {
+    const user = await this.users.findById(userId).lean();
+    if (!user) throw new UnauthorizedException("user no longer exists");
+    return {
+      id: String(user._id),
+      email: user.email,
+      role: user.role,
+      studentId: user.studentId,
+      priorityTier: user.priorityTier ?? 0,
+    };
   }
 
   private toAuthResult(user: UserDocument): AuthResult {
@@ -87,7 +108,13 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      user: { id: user.id, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        studentId: user.studentId,
+        priorityTier: user.priorityTier ?? 0,
+      },
     };
   }
 }

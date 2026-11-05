@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -55,11 +56,15 @@ export class SectionsController {
 
   @Get(":id")
   async one(@Param("id") id: string) {
+    // 404, not 200-with-{error}: a client that has to inspect the body for a missing
+    // resource will eventually forget to, and render a blank page as if it were fine.
+    // A malformed id is the same answer as a missing one — there is no such section.
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException("section not found");
     const section = await this.sections
       .findById(id)
       .populate("courseId", "code title credits department")
       .lean();
-    if (!section) return { error: "not found" };
+    if (!section) throw new NotFoundException("section not found");
     return {
       id: section._id,
       course: section.courseId,

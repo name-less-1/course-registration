@@ -1,14 +1,18 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from "@nestjs/common";
 import { Request, Response } from "express";
 import { AuthService } from "./auth.service";
 import { loginBodySchema, signupBodySchema } from "@seatlock/shared";
+import { CurrentUser } from "./current-user.decorator";
+import { AuthedUser, JwtAuthGuard } from "./jwt-auth.guard";
 
 const ACCESS_COOKIE = "access_token";
 const REFRESH_COOKIE = "refresh_token";
@@ -44,6 +48,16 @@ export class AuthController {
     res.clearCookie(ACCESS_COOKIE, opts);
     res.clearCookie(REFRESH_COOKIE, opts);
     return { ok: true };
+  }
+
+  /**
+   * The session, for a client that holds only an httpOnly cookie and so cannot read its
+   * own token. Guarded: it never reveals more than the caller's own account.
+   */
+  @Get("me")
+  @UseGuards(JwtAuthGuard)
+  async me(@CurrentUser() user: AuthedUser) {
+    return { user: await this.auth.profile(user.sub) };
   }
 
   private get secure() {

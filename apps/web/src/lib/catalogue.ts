@@ -6,6 +6,19 @@ export interface Health {
   redis: string;
   strategy?: string;
   gate?: "not-used" | { state: "active" | "bypassed" | "shedding"; mode?: string };
+  /** Absent on an older API; the page degrades to "unknown" rather than throwing. */
+  reconcile?: {
+    intervalMs: number;
+    quiescenceMs: number;
+    last: {
+      mode: "boot" | "sweep";
+      startedAt: string;
+      durationMs: number;
+      repairedSections: number;
+      seatsBookedDrift: number;
+      redisDrift: number;
+    } | null;
+  };
 }
 
 /** The term the catalogue is about: the first open one, else the newest. */

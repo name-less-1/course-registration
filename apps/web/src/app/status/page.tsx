@@ -24,8 +24,8 @@ const VERSIONS = [
     name: "V1b",
     strategy: "atomic guard on one document",
     measured: "1 winner · oversell 0 · p99 125 ms",
-    verdict: "GO on throughput — crash-safety needs the reconciler",
-    tone: "text-low",
+    verdict: "GO — leak repaired 3.2 s after a crash",
+    tone: "text-avail",
   },
   {
     name: "V2a",
@@ -52,6 +52,23 @@ function Row({ label, value, tone = "text-fg" }: { label: string; value: string;
   );
 }
 
+/**
+ * The repair loop, as the API reports it. "Drift 0" alone would be a claim; "drift 0 at the
+ * last pass, 30 s ago" is evidence, which is the difference this page exists to make.
+ */
+function repairLoop(health: Health | null): { value: string; tone: string } {
+  const reconcile = health?.reconcile;
+  if (!reconcile) return { value: "unknown", tone: "text-muted" };
+  const every = `${Math.round(reconcile.intervalMs / 1000)}s`;
+  if (!reconcile.last) return { value: `${every} · no pass yet`, tone: "text-paused" };
+
+  const drift = reconcile.last.seatsBookedDrift + reconcile.last.redisDrift;
+  return {
+    value: `${every} · last ${reconcile.last.mode} ${reconcile.last.durationMs} ms · drift ${drift}`,
+    tone: drift === 0 ? "text-avail" : "text-low",
+  };
+}
+
 export default async function StatusPage() {
   const [health, terms, sections] = await Promise.all([
     serverFetch<Health>("/health"),
@@ -67,6 +84,7 @@ export default async function StatusPage() {
   const utilisation = capacity
     ? `${((booked / capacity) * 100).toFixed(1)}%`
     : "—";
+  const repair = repairLoop(health);
 
   return (
     <div className="space-y-8">
@@ -111,6 +129,11 @@ export default async function StatusPage() {
               label="MongoDB"
               value={health?.mongo ?? "unknown"}
               tone={health?.mongo === "ok" ? "text-avail" : "text-full"}
+            />
+            <Row
+              label="Repair loop"
+              value={repair.value}
+              tone={health ? repair.tone : "text-muted"}
             />
             <Row
               label="Redis"
@@ -194,8 +217,10 @@ export default async function StatusPage() {
           Measurements above come from the campaign in{" "}
           <span className="num">docs/report/</span>, recorded before the MongoDB port fix.
           They are being re-run on the current dataset; until then they describe the
-          versions, not this process. V1b&apos;s crash-safety is unproven until the
-          reconciler lands — a crash between the guard and the insert leaks a seat.
+          versions, not this process. V1b&apos;s accepted leak — a crash between the guard
+          and the insert — is now bounded: the reconciler rebuilds the counter from{" "}
+          <span className="num">registrations</span> at boot and every interval, and chaos
+          #1 measured the repair at 3.2 s with zero oversell afterwards.
         </p>
       </section>
 

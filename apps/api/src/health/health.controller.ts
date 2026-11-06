@@ -4,6 +4,7 @@ import { InjectConnection } from "@nestjs/mongoose";
 import { Connection } from "mongoose";
 import type Redis from "ioredis";
 import { REDIS } from "../infra/redis.module";
+import { ReconcilerService } from "../reconciler/reconciler.service";
 
 /** Liveness probe used by the spike and by k6 smoke. */
 @Controller("health")
@@ -12,6 +13,7 @@ export class HealthController {
     @InjectConnection() private readonly mongo: Connection,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly config: ConfigService,
+    private readonly reconciler: ReconcilerService,
   ) {}
 
   @Get()
@@ -47,6 +49,27 @@ export class HealthController {
                 mode: failMode,
                 state: failMode === "open" ? "bypassed" : "shedding",
               },
+      // The repair loop's state belongs next to the stores it repairs: "drift 0" is only
+      // good news if passes are running, so the last pass travels with the health check.
+      reconcile: this.reconcilerStatus(),
+    };
+  }
+
+  private reconcilerStatus() {
+    const { intervalMs, quiescenceMs, last } = this.reconciler.status;
+    return {
+      intervalMs,
+      quiescenceMs,
+      last: last
+        ? {
+            mode: last.mode,
+            startedAt: last.startedAt,
+            durationMs: last.durationMs,
+            repairedSections: last.repairedSections,
+            seatsBookedDrift: last.seatsBookedDrift,
+            redisDrift: last.redisDrift,
+          }
+        : null,
     };
   }
 }

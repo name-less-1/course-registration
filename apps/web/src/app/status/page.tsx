@@ -1,0 +1,209 @@
+import Link from "next/link";
+import { formatClosing, seatState, type Health } from "@/lib/catalogue";
+import { serverFetch } from "@/lib/session";
+import type { Section, Term } from "@/lib/types";
+
+export const metadata = { title: "Status" };
+
+const VERSIONS = [
+  {
+    name: "V0",
+    strategy: "read → check → write",
+    measured: "54 winners on 1 seat",
+    verdict: "control — oversells by design",
+    tone: "text-full",
+  },
+  {
+    name: "V1",
+    strategy: "multi-document transaction",
+    measured: "1 winner · oversell 0 · p99 13.5 s",
+    verdict: "GO — correctness reference",
+    tone: "text-avail",
+  },
+  {
+    name: "V1b",
+    strategy: "atomic guard on one document",
+    measured: "1 winner · oversell 0 · p99 125 ms",
+    verdict: "GO on throughput — crash-safety needs the reconciler",
+    tone: "text-low",
+  },
+  {
+    name: "V2a",
+    strategy: "Redis seat gate, fail-open",
+    measured: "capacity-1 budget corrupted to 1000: 1 created, 49 conflicts",
+    verdict: "implemented — no load campaign yet",
+    tone: "text-muted",
+  },
+  {
+    name: "V2b",
+    strategy: "Redis seat gate, fail-closed → 503",
+    measured: "same correctness check, gate sheds instead of guessing",
+    verdict: "implemented — no load campaign yet",
+    tone: "text-muted",
+  },
+];
+
+function Row({ label, value, tone = "text-fg" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-line py-2 last:border-b-0">
+      <dt className="text-[12px] text-muted">{label}</dt>
+      <dd className={`num text-[12px] ${tone}`}>{value}</dd>
+    </div>
+  );
+}
+
+export default async function StatusPage() {
+  const [health, terms, sections] = await Promise.all([
+    serverFetch<Health>("/health"),
+    serverFetch<Term[]>("/terms"),
+    serverFetch<Section[]>("/sections"),
+  ]);
+
+  const term = terms?.[0] ?? null;
+  const capacity = (sections ?? []).reduce((sum, s) => sum + s.capacity, 0);
+  const booked = (sections ?? []).reduce((sum, s) => sum + s.seatsBooked, 0);
+  const hot = (sections ?? []).filter((s) => s.hot).length;
+  const full = (sections ?? []).filter((s) => seatState(s.available) === "full").length;
+  const utilisation = capacity
+    ? `${((booked / capacity) * 100).toFixed(1)}%`
+    : "—";
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <h1 className="text-[15px] font-medium tracking-tight">Status</h1>
+        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-muted">
+          What this deployment is running, what has actually been measured, and what has
+          not. The two are kept apart on purpose.
+        </p>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <section className="rounded-md border border-line bg-surface p-4">
+          <h2 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-muted">
+            This process
+          </h2>
+          <dl>
+            <Row
+              label="API"
+              value={health ? "reachable" : "unreachable"}
+              tone={health ? "text-avail" : "text-full"}
+            />
+            <Row label="Strategy" value={health?.strategy ?? "unknown"} />
+            <Row
+              label="Seat gate"
+              value={
+                health?.gate === "not-used" || !health?.gate
+                  ? "not used"
+                  : `${health.gate.state}${health.gate.mode ? ` · fail-${health.gate.mode}` : ""}`
+              }
+              tone={
+                health?.gate && health.gate !== "not-used"
+                  ? health.gate.state === "shedding"
+                    ? "text-paused"
+                    : health.gate.state === "bypassed"
+                      ? "text-low"
+                      : "text-avail"
+                  : "text-fg"
+              }
+            />
+            <Row
+              label="MongoDB"
+              value={health?.mongo ?? "unknown"}
+              tone={health?.mongo === "ok" ? "text-avail" : "text-full"}
+            />
+            <Row
+              label="Redis"
+              value={health?.redis ?? "unknown"}
+              tone={health?.redis === "ok" ? "text-avail" : "text-full"}
+            />
+            <Row label="Overall" value={health?.status ?? "unknown"} />
+          </dl>
+
+          <div className="mt-3 flex flex-wrap gap-3 text-[11px]">
+            <a href="/api/v1/health" className="text-accent hover:underline">
+              /api/v1/health
+            </a>
+            <a href="/api/v1/metrics" className="text-accent hover:underline">
+              /api/v1/metrics
+            </a>
+          </div>
+        </section>
+
+        <section className="rounded-md border border-line bg-surface p-4">
+          <h2 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-muted">
+            Catalogue
+          </h2>
+          <dl>
+            <Row label="Term" value={term?.name ?? "none"} />
+            <Row
+              label="Window"
+              value={term ? `${term.state} · ${formatClosing(term)}` : "—"}
+              tone={
+                term?.state === "open"
+                  ? "text-avail"
+                  : term?.state === "upcoming"
+                    ? "text-low"
+                    : "text-muted"
+              }
+            />
+            <Row label="Sections" value={sections ? String(sections.length) : "unreachable"} />
+            <Row label="Seats" value={sections ? `${booked} / ${capacity}` : "—"} />
+            <Row label="Utilisation" value={utilisation} />
+            <Row label="High demand" value={sections ? String(hot) : "—"} />
+            <Row label="Full sections" value={sections ? String(full) : "—"} />
+          </dl>
+        </section>
+      </div>
+
+      <section aria-labelledby="versions-heading">
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2
+            id="versions-heading"
+            className="text-[12px] font-medium uppercase tracking-wider text-muted"
+          >
+            Claim strategies
+          </h2>
+          <span className="text-[11px] text-muted">gate = the invariant suite</span>
+        </div>
+
+        <div className="overflow-x-auto rounded-md border border-line bg-surface">
+          <table className="w-full min-w-[720px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line bg-surface-2 text-[10px] uppercase tracking-wider text-muted">
+                <th className="px-3 py-1.5 font-medium">Version</th>
+                <th className="px-3 py-1.5 font-medium">Strategy</th>
+                <th className="px-3 py-1.5 font-medium">Last measurement</th>
+                <th className="px-3 py-1.5 font-medium">Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {VERSIONS.map((v) => (
+                <tr key={v.name} className="border-b border-line last:border-b-0">
+                  <td className="num px-3 py-2 align-top text-[12px]">{v.name}</td>
+                  <td className="px-3 py-2 align-top text-[12px] text-muted">{v.strategy}</td>
+                  <td className="num px-3 py-2 align-top text-[11px] text-fg">{v.measured}</td>
+                  <td className={`px-3 py-2 align-top text-[11px] ${v.tone}`}>{v.verdict}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="mt-2 max-w-3xl text-[11px] leading-relaxed text-muted">
+          Measurements above come from the campaign in{" "}
+          <span className="num">docs/report/</span>, recorded before the MongoDB port fix.
+          They are being re-run on the current dataset; until then they describe the
+          versions, not this process. V1b&apos;s crash-safety is unproven until the
+          reconciler lands — a crash between the guard and the insert leaks a seat.
+        </p>
+      </section>
+
+      <p className="text-[12px] text-muted">
+        <Link href="/" className="text-accent hover:underline">
+          ← Back to the catalogue
+        </Link>
+      </p>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ import { CoursesModule } from "./courses/courses.module";
 import { SectionsModule } from "./sections/sections.module";
 import { RegistrationModule } from "./registrations/registration.module";
 import { TermsModule } from "./terms/terms.module";
+import { ReconcilerModule } from "./reconciler/reconciler.module";
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { TermsModule } from "./terms/terms.module";
     SectionsModule,
     RegistrationModule,
     TermsModule,
+    ReconcilerModule,
   ],
   controllers: [HealthController],
 })

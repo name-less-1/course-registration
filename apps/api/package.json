@@ -16,8 +16,9 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
-    "test:invariants": "jest --config ./test/jest-e2e.json --runInBand",
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "test:invariants": "jest --config ./test/jest-e2e.json --runInBand test/invariants.e2e-spec.ts",
+    "test:reconciler": "jest --config ./test/jest-e2e.json --runInBand test/reconciler.e2e-spec.ts",
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {

@@ -33,6 +33,13 @@ const envSchema = z.object({
     .transform((v) => v === "1"),
 
   RECONCILE_INTERVAL_MS: z.coerce.number().default(30_000),
+  /**
+   * How long a section must have been untouched before a sweep may *lower* its counter.
+   * A claim increments the counter first and inserts its row second, so during that gap
+   * the section is indistinguishable from one that leaked a seat. The gap is a single
+   * document write; the window only has to be longer than that.
+   */
+  RECONCILE_QUIESCENCE_MS: z.coerce.number().default(5_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,0 +1,33 @@
+/**
+ * What one reconcile pass did. Returned by `POST /reconcile`, logged once per pass, and
+ * mirrored into the `reconcile_*` metrics (PLAN §16 C).
+ *
+ * `drift` is measured in seats and is always the absolute difference between what the
+ * store claimed and what `registrations` says. Zero is the healthy value: the campaign
+ * reads this alongside `registration_attempts_total` so "no drift" can never be
+ * confused with "the reconciler is not running".
+ */
+export type ReconcileMode = "boot" | "sweep";
+
+export interface ReconcileReport {
+  mode: ReconcileMode;
+  /** Sections examined. A pass is a full scan by design — sampling would hide drift. */
+  sections: number;
+  /** Seats of |seatsBooked - count(active)| seen at the start of the pass. */
+  seatsBookedDrift: number;
+  /** Seats of |redis budget - (capacity - active)| seen at the start of the pass. */
+  redisDrift: number;
+  /** Sections whose gate budget was rewritten. Zero outside V2, which has no budget. */
+  redisWrites: number;
+  /** Sections whose monotonic counter was rewritten. */
+  repairedSections: number;
+  /** Repairs postponed because a claim touched the section inside the quiet window. */
+  skippedBusy: number;
+  /** Repairs skipped because another instance holds the per-section lease. */
+  skippedLeased: number;
+  /** `unavailable` means Redis was down: Mongo was repaired, the gate was not. */
+  redis: "read" | "unavailable";
+  /** Held for the duration of the pass; a lease is what makes two instances safe. */
+  durationMs: number;
+  startedAt: string;
+}

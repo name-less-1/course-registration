@@ -1,6 +1,13 @@
 import { Controller, Get, Header } from "@nestjs/common";
 import { Injectable, Module } from "@nestjs/common";
-import { Counter, collectDefaultMetrics, Registry } from "prom-client";
+import {
+  Counter,
+  Gauge,
+  Histogram,
+  collectDefaultMetrics,
+  Registry,
+} from "prom-client";
+import type { ReconcileMode, ReconcileReport } from "../reconciler/reconcile-report";
 
 /** Metric names follow PLAN §16 C — the naming contract for every version's run. */
 @Injectable()
@@ -38,6 +45,44 @@ export class MetricsService {
     registers: [this.registry],
   });
 
+  /**
+   * PLAN §16 C. `reconcile_drift` is a gauge, not a counter, because the number that
+   * matters is "how wrong are we *now*", and a counter of drift events would keep
+   * climbing after the repair that ended them.
+   */
+  readonly reconcileDrift = new Gauge({
+    name: "reconcile_drift",
+    help: "Seats of drift seen at the start of the last reconcile pass, by store",
+    labelNames: ["store"] as const,
+    registers: [this.registry],
+  });
+
+  readonly reconcileRepairs = new Counter({
+    name: "reconcile_repairs_total",
+    help: "Counter rebuilds performed by the reconciler, by store",
+    labelNames: ["store"] as const,
+    registers: [this.registry],
+  });
+
+  readonly reconcileDuration = new Histogram({
+    name: "reconcile_duration_seconds",
+    help: "Wall time of one reconcile pass",
+    labelNames: ["mode"] as const,
+    buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+    registers: [this.registry],
+  });
+
+  /**
+   * Not in PLAN §16 C, and the one metric that makes the other three trustworthy: a
+   * drift of zero is only good news if passes are actually running.
+   */
+  readonly reconcileRuns = new Counter({
+    name: "reconcile_runs_total",
+    help: "Reconcile passes by mode and outcome",
+    labelNames: ["mode", "result"] as const,
+    registers: [this.registry],
+  });
+
   constructor() {
     collectDefaultMetrics({ register: this.registry });
   }
@@ -52,6 +97,23 @@ export class MetricsService {
 
   compensate(reason: "duplicate" | "error") {
     this.compensations.inc({ reason });
+  }
+
+  reconciled(report: ReconcileReport, result: "ok" | "error") {
+    this.reconcileRuns.inc({ mode: report.mode, result });
+    this.reconcileDuration.observe({ mode: report.mode }, report.durationMs / 1000);
+    if (result !== "ok") return;
+
+    this.reconcileDrift.set({ store: "mongo" }, report.seatsBookedDrift);
+    this.reconcileDrift.set({ store: "redis" }, report.redisDrift);
+    this.reconcileRepairs.inc({ store: "mongo" }, report.repairedSections);
+    this.reconcileRepairs.inc({ store: "redis" }, report.redisWrites);
+  }
+
+  /** A pass that threw. Counted so "no drift" can never mean "no passes". */
+  reconcileFailed(mode: ReconcileMode, durationMs: number) {
+    this.reconcileRuns.inc({ mode, result: "error" });
+    this.reconcileDuration.observe({ mode }, durationMs / 1000);
   }
 
   render() {

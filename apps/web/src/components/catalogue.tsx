@@ -376,8 +376,8 @@ export function Catalogue({
                       )}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px] text-muted">
-                      <span className="truncate">{section.instructor}</span>
-                      <span className="num truncate">{scheduleLabel(section.schedule)}</span>
+                      <span>{section.instructor}</span>
+                      <span className="num">{scheduleLabel(section.schedule)}</span>
                       <span className="num">{section.course.credits} cr</span>
                       <span className={`num md:hidden ${SEAT_TONE[seats]}`}>
                         {section.available}/{section.capacity}
@@ -499,7 +499,7 @@ function ClaimButton({
   if (!signedIn) {
     return (
       <Link
-        href="/login"
+        href="/login?next=%2F"
         className={`${base} border-line bg-surface-2 text-center text-fg hover:border-line-strong`}
       >
         Sign in

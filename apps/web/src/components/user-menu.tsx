@@ -38,7 +38,7 @@ export function UserMenu({ user }: { user: User | null }) {
     <div className="flex items-center gap-2">
       <span className="flex items-center gap-2 rounded-md border border-line px-2 py-1">
         <span className="num text-[12px] text-fg">{handle}</span>
-        <span className="text-[10px] uppercase tracking-wider text-muted">
+        <span className="hidden text-[10px] uppercase tracking-wider text-muted sm:inline">
           {user.role}
         </span>
       </span>

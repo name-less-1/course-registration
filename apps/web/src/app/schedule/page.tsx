@@ -116,7 +116,7 @@ export default async function SchedulePage() {
             </div>
 
             <ul className="overflow-hidden rounded-md border border-line bg-surface">
-              <li className="grid grid-cols-[72px_minmax(0,1fr)_170px_120px_56px] items-center gap-3 border-b border-line bg-surface-2 px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted">
+              <li className="hidden grid-cols-[72px_minmax(0,1fr)_170px_120px_56px] items-center gap-3 border-b border-line bg-surface-2 px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted md:grid">
                 <span>Code</span>
                 <span>Course</span>
                 <span>When</span>
@@ -126,7 +126,7 @@ export default async function SchedulePage() {
               {registered.map((section) => (
                 <li
                   key={section.id}
-                  className="grid grid-cols-[72px_minmax(0,1fr)_170px_120px_56px] items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 hover:bg-surface-2/60"
+                  className="grid grid-cols-[52px_minmax(0,1fr)_40px] items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 last:border-b-0 hover:bg-surface-2/60 md:grid-cols-[72px_minmax(0,1fr)_170px_120px_56px]"
                 >
                   <Link
                     href={`/sections/${section.id}`}
@@ -144,11 +144,15 @@ export default async function SchedulePage() {
                     <span className="text-[11px] text-muted">
                       {section.course.department}
                     </span>
+                    {/* One line on a phone: the columns that do not fit are folded in. */}
+                    <span className="num mt-0.5 block text-[11px] text-muted md:hidden">
+                      {scheduleLabel(section.schedule)} · {section.instructor}
+                    </span>
                   </div>
-                  <span className="num truncate text-[11px] text-muted">
+                  <span className="num hidden truncate text-[11px] text-muted md:block">
                     {scheduleLabel(section.schedule)}
                   </span>
-                  <span className="truncate text-[11px] text-muted">
+                  <span className="hidden truncate text-[11px] text-muted md:block">
                     {section.instructor}
                   </span>
                   <span className="num text-right text-[12px] text-fg">

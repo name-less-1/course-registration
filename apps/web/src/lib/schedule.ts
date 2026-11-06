@@ -70,18 +70,9 @@ export function scheduleLabel(schedule: Schedule): string {
   return [days, time].filter(Boolean).join(" ") + room;
 }
 
-/** Grid geometry: the week runs 08:00–18:00, with a 30-minute row. */
+/** Grid geometry: the week runs 08:00–18:00 as a percentage of that span. */
 export const GRID_START = 8 * 60;
 export const GRID_END = 18 * 60;
-export const GRID_STEP = 30;
-
-export function gridRows(): string[] {
-  const rows: string[] = [];
-  for (let m = GRID_START; m < GRID_END; m += GRID_STEP) {
-    rows.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
-  }
-  return rows;
-}
 
 /** Clamped so a block can never be drawn outside the grid it belongs to. */
 export function blockGeometry(schedule: Schedule): { top: number; height: number } | null {
@@ -91,9 +82,10 @@ export function blockGeometry(schedule: Schedule): { top: number; height: number
   const clampedStart = Math.max(GRID_START, Math.min(start, GRID_END));
   const clampedEnd = Math.max(GRID_START, Math.min(end, GRID_END));
   if (clampedEnd <= clampedStart) return null;
+  const span = GRID_END - GRID_START;
   return {
-    top: ((clampedStart - GRID_START) / GRID_STEP) * 100,
-    height: ((clampedEnd - clampedStart) / GRID_STEP) * 100,
+    top: ((clampedStart - GRID_START) / span) * 100,
+    height: ((clampedEnd - clampedStart) / span) * 100,
   };
 }
 

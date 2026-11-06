@@ -11,6 +11,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @seatlock/api test:e2e",
+    "test:web": "pnpm --filter @seatlock/web test:e2e",
     "test:invariants": "pnpm --filter @seatlock/api test:invariants",
     "seed": "pnpm --filter @seatlock/api seed",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",

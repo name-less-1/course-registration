@@ -17,6 +17,9 @@ const API_URL = process.env.API_URL ?? "http://localhost:3001";
 const nextConfig: NextConfig = {
   // There is a stray lockfile above this repo; pin the workspace root explicitly.
   turbopack: { root: path.join(__dirname, "../..") },
+  // The Playwright suite drives the app over 127.0.0.1 rather than `localhost` (Windows
+  // resolves `localhost` to ::1 first and the dev server binds IPv4 only).
+  allowedDevOrigins: ["127.0.0.1"],
   // Consume the compiled shared package (zod schemas, constants).
   transpilePackages: ["@seatlock/shared"],
   async rewrites() {

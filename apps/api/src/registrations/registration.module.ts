@@ -9,6 +9,7 @@ import { RegistrationController } from "./registration.controller";
 import { RegistrationService } from "./registration.service";
 import { SeatGateService } from "./seat-gate.service";
 import { MetricsModule } from "../infra/metrics.module";
+import { ChaosService } from "../infra/chaos";
 
 @Module({
   imports: [
@@ -19,6 +20,6 @@ import { MetricsModule } from "../infra/metrics.module";
     MetricsModule,
   ],
   controllers: [RegistrationController],
-  providers: [RegistrationService, SeatGateService],
+  providers: [RegistrationService, SeatGateService, ChaosService],
 })
 export class RegistrationModule {}

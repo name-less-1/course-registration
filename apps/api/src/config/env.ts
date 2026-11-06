@@ -31,6 +31,14 @@ const envSchema = z.object({
     .string()
     .default("0")
     .transform((v) => v === "1"),
+  /**
+   * Chaos flag (PLAN §8, ADR-0002): kill between V1b's atomic guard and the insert — the
+   * one leak V1b accepts, because only the reconciler can close it.
+   */
+  FAIL_AFTER_GUARD: z
+    .string()
+    .default("0")
+    .transform((v) => v === "1"),
 
   RECONCILE_INTERVAL_MS: z.coerce.number().default(30_000),
   /**

@@ -16,6 +16,7 @@ import {
 import { Section, SectionDocument } from "../sections/section.schema";
 import { SeatGateService } from "./seat-gate.service";
 import { MetricsService } from "../infra/metrics.module";
+import { ChaosService } from "../infra/chaos";
 
 /** The 409 message used by every version, so the V2 gate can tell "full" from "duplicate". */
 const SECTION_FULL = "section is full";
@@ -45,6 +46,7 @@ export class RegistrationService {
     config: ConfigService,
     private readonly metrics: MetricsService,
     private readonly gate: SeatGateService,
+    private readonly chaos: ChaosService,
   ) {
     this.strategy = config.getOrThrow<SeatStrategy>("SEAT_STRATEGY");
   }
@@ -122,6 +124,9 @@ export class RegistrationService {
     }
 
     const admitted = decision.result === "admitted";
+    // PLAN §8: the gate's unit is spent and Mongo has not been touched. Nothing below
+    // compensates when the process dies here - that is the point of the test.
+    if (admitted) this.chaos.maybeDie("after-redis-decr");
     try {
       return await this.runV1b(studentId, sectionId, idempotencyKey);
     } catch (err) {
@@ -277,6 +282,11 @@ export class RegistrationService {
         ? new ConflictException(SECTION_FULL)
         : new NotFoundException("section not found");
     }
+
+    // PLAN §8 / ADR-0002: the guard has counted a seat that has no row yet. A process
+    // that dies here leaks exactly one seat, which is the leak the reconciler exists to
+    // close and the reason this flag must be a crash rather than a throw.
+    this.chaos.maybeDie("after-guard");
 
     try {
       const registration = await this.registrations.create({

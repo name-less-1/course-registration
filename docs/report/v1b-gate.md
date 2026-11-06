@@ -5,6 +5,12 @@
 reconciler (Week 3). Zero oversell verified in Mongo; p99 on the contended fill went from
 **13.5 s to 125 ms**.
 
+> **Update, 2026-11-06.** The reconciler exists and chaos #1 passed: a kill between the guard and
+> the insert leaks exactly one seat, in the safe direction, and it is repaired **3.2–3.6 s**
+> after the restart, before the restarted process serves a claim. That discharges the
+> qualification above. **V1b is GO.** Evidence and limits:
+> [`reconciler-and-chaos-1.md`](reconciler-and-chaos-1.md).
+
 ---
 
 ## 1. What changed

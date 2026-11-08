@@ -16,7 +16,7 @@ function TermChip({ state }: { state?: Term["state"] }) {
         : "text-muted border-line";
   return (
     <span
-      className={`rounded-sm border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${tone}`}
+      className={`rounded-[2px] border px-1 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] ${tone}`}
     >
       {state}
     </span>
@@ -24,36 +24,32 @@ function TermChip({ state }: { state?: Term["state"] }) {
 }
 
 /**
- * The gate's own state, surfaced in the shell rather than buried in a log. This is the
- * difference the project exists to show: a degraded cache is not the same as a full
- * section, and the interface should never let them look alike.
+ * The gate's own state, but only when it is news. A healthy process says nothing — the
+ * badge exists for the moment a cache is degraded or a gate is shedding, and it would be
+ * noise the other 99% of the time. The full picture lives on /status, which is admin-only.
  */
 function GatePill({ health }: { health: Health | null }) {
   if (!health) {
     return (
-      <span className="num text-[11px] text-full" title="API unreachable">
+      <span className="num text-[10px] text-full" title="API unreachable">
         api down
       </span>
     );
   }
 
   const gate = health.gate;
-  const label =
-    gate === "not-used" || !gate
-      ? `${health.strategy ?? "v?"} · no gate`
-      : `${health.strategy ?? "v2"} · gate ${gate.state}`;
-  const tone =
-    gate && gate !== "not-used" && gate.state === "shedding"
-      ? "text-paused"
-      : gate && gate !== "not-used" && gate.state === "bypassed"
-        ? "text-low"
-        : health.status === "ok"
-          ? "text-avail"
-          : "text-low";
+  const gated = gate && gate !== "not-used";
+  const degraded = health.status !== "ok" || (gated && gate.state !== "active");
+  if (!degraded) return null;
+
+  const label = gated
+    ? `${health.strategy ?? "v2"} · ${gate.state}`
+    : `${health.strategy ?? "v?"} · ${health.status}`;
+  const tone = gated && gate.state === "shedding" ? "text-paused" : "text-low";
 
   return (
     <span
-      className={`num hidden text-[11px] lg:inline ${tone}`}
+      className={`num hidden text-[10px] lg:inline ${tone}`}
       title={`mongo ${health.mongo} · redis ${health.redis}`}
     >
       {label}
@@ -72,18 +68,22 @@ export function TopBar({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
-        <Link href="/" className="flex items-baseline gap-2">
-          <span className="text-[15px] font-semibold tracking-tight">
-            SeatLock
+      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+        <Link href="/" className="flex items-center gap-2">
+          {/* A filled square is the whole logo: a seat, occupied. */}
+          <span
+            aria-hidden
+            className="grid h-5 w-5 shrink-0 place-items-center rounded-[3px] border border-line-strong bg-surface-2"
+          >
+            <span className="h-1.5 w-1.5 rounded-[1px] bg-avail" />
           </span>
-          <span className="num text-[11px] text-muted">P14</span>
+          <span className="text-[14px] font-semibold tracking-tight">SeatLock</span>
         </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
 
-        <div className="hidden min-w-0 items-center gap-2 text-[12px] text-muted md:flex">
-          <span className="truncate">{term?.name ?? "no term"}</span>
+        <div className="hidden min-w-0 items-center gap-2 text-[11px] text-muted md:flex">
+          <span className="truncate text-fg">{term?.name ?? "no term"}</span>
           <span aria-hidden>·</span>
           <span className="truncate">{formatClosing(term)}</span>
           <TermChip state={term?.state} />
@@ -91,8 +91,8 @@ export function TopBar({
 
         {/* DOM order keeps nav before the account controls on desktop; on narrow
             screens it moves to its own row instead of being clipped. */}
-        <div className="order-last w-full min-w-0 sm:order-none sm:w-auto">
-          <NavLinks />
+        <div className="order-last -ml-2 w-full min-w-0 sm:order-none sm:ml-0 sm:w-auto">
+          <NavLinks role={user?.role} />
         </div>
 
         <div className="ml-auto flex items-center gap-2">

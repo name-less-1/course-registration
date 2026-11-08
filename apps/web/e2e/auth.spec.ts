@@ -33,7 +33,27 @@ test.describe("session", () => {
     await expect(page).toHaveURL(/\/login\?next=/);
   });
 
+  test("the status page is an operator surface, not a student page", async ({
+    page,
+    makeUser,
+  }) => {
+    const student = await makeUser("nosy");
+    await signIn(page, student.email, PASSWORD);
+
+    // Not offered, and not reachable by typing the URL either.
+    await expect(page.getByRole("link", { name: "Status", exact: true })).toHaveCount(0);
+    await page.goto("/status");
+    await expect(page.getByRole("heading", { name: "Status" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "There is no such page" })).toBeVisible();
+  });
+
+  test("signed out, the status page asks who you are first", async ({ page }) => {
+    await page.goto("/status");
+    await expect(page).toHaveURL(/\/login\?next=%2Fstatus|\/login\?next=\/status/);
+  });
+
   test("the status page reports the running strategy", async ({ page }) => {
+    await signIn(page, "admin@seatlock.test", "seatlock123");
     await page.goto("/status");
     await expect(page.getByRole("heading", { name: "Status" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "V1b" })).toBeVisible();

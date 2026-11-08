@@ -10,8 +10,9 @@ export default function NotFound() {
         There is no such page
       </h1>
       <p className="mt-2 text-[13px] leading-relaxed text-muted">
-        A section that has been deleted, an id that was never valid, or a link that lost a
-        character — the API answers the same way for all three, and so does this page.
+        A section that has been deleted, an id that was never valid, a link that lost a
+        character, or a page this account cannot open — the answer is the same for all of
+        them, and it is this page.
       </p>
       <div className="mt-5 flex items-center gap-3">
         <Link
@@ -19,9 +20,6 @@ export default function NotFound() {
           className="rounded-sm border border-accent/50 bg-accent/10 px-3 py-1.5 text-[12px] text-accent hover:bg-accent/20"
         >
           Open the catalogue
-        </Link>
-        <Link href="/status" className="text-[12px] text-muted hover:text-fg">
-          Status →
         </Link>
       </div>
     </div>

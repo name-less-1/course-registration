@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
 import { formatClosing, seatState, type Health } from "@/lib/catalogue";
-import { serverFetch } from "@/lib/session";
+import { getSession, serverFetch } from "@/lib/session";
 import type { Section, Term } from "@/lib/types";
 
 export const metadata = { title: "Status" };
@@ -70,6 +71,13 @@ function repairLoop(health: Health | null): { value: string; tone: string } {
 }
 
 export default async function StatusPage() {
+  // The control panel, not a page. Signed-out visitors are sent to the form; anyone who
+  // is signed in without the role gets a 404 rather than a confirmation that this surface
+  // exists. Hiding the nav link alone would still leave a bookmark to the instrumentation.
+  const user = await getSession();
+  if (!user) redirect(`/login?next=${encodeURIComponent("/status")}`);
+  if (user.role !== "admin") notFound();
+
   const [health, terms, sections] = await Promise.all([
     serverFetch<Health>("/health"),
     serverFetch<Term[]>("/terms"),

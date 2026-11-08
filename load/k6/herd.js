@@ -1,34 +1,46 @@
 /**
- * Exactly-one-winner / fill profile (README §4.3, §7.2).
+ * Thundering herd — K distinct students, one section (PLAN §7.2, §4.3).
  *
- * K distinct students race for SECTION_ID. Different logins are mandatory: the unique
- * index on (studentId, sectionId) would otherwise mask the race.
+ * The claim that matters is not latency, it is the count: `created` must be exactly the
+ * section's capacity, and the database must agree. The campaign reads both — k6's counters
+ * and an independent `countDocuments` afterwards — because a self-reported winner count is
+ * not evidence that the rows are right.
  *
- *   SECTION_ID=<id> STUDENTS=500 k6 run load/k6/herd.js         # 1 seat → expect 1x201
- *   SECTION_ID=<id> STUDENTS=1000 k6 run load/k6/herd.js        # 200 seats → expect 200x201
+ * Burst is the default (`per-vu-iterations`, one iteration per VU), because every student
+ * firing at t=0 is what exposes read-check-write. `MODE=rate` exists to replay the same
+ * section at a controlled arrival rate, where V0 has time to serialise and the bug hides.
  *
- * Results are printed by handleSummary and written to load/results/herd-<ts>.json.
+ * A raw 500-way connection burst is refused by this host before the API ever sees it, so the
+ * burst shape warms one connection per VU on a stagger and then releases every claim at one
+ * instant — see lib/burst.js. What is simultaneous is the claim, which is the thing under
+ * test; the handshakes are not.
+ *
+ * Tokens are distinct per VU: with the unique (student, section) index, reusing a student
+ * would turn the race into a duplicate-key test.
  */
-import http from "k6/http";
-import { check } from "k6";
-import { Counter } from "k6/metrics";
+import { distinctBearer, spreadBearer, population } from "./lib/session.js";
+import { claim, counts } from "./lib/workload.js";
+import { warmThenBarrier } from "./lib/burst.js";
+import { summarise } from "./lib/report.js";
 
-const BASE_URL = __ENV.BASE_URL || "http://localhost:3001";
+const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:3001";
 const SECTION_ID = __ENV.SECTION_ID;
 const STUDENTS = Number(__ENV.STUDENTS || 500);
-const RATE = Number(__ENV.RATE || 100); // attempts per second
+const RATE = Number(__ENV.RATE || 100);
 const DURATION = __ENV.DURATION || "10s";
-const PASSWORD = __ENV.PASSWORD || "password123";
+const RUN_ID = __ENV.RUN_ID || "adhoc";
 
 if (!SECTION_ID) {
-  throw new Error("SECTION_ID is required — take it from `pnpm seed` output");
+  throw new Error("SECTION_ID is required — the campaign creates a fixture section");
+}
+if (STUDENTS > population) {
+  throw new Error(
+    `STUDENTS=${STUDENTS} but only ${population} tokens — distinctness is the point of this profile`,
+  );
 }
 
 export const options = {
-  // k6 only computes declared percentiles; p(99) is the headline metric (README §7.3).
   summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
-  // Logging in STUDENTS accounts one-by-one dominates setup time.
-  setupTimeout: "5m",
   scenarios:
     __ENV.MODE === "rate"
       ? {
@@ -42,8 +54,6 @@ export const options = {
           },
         }
       : {
-          // Burst: every student fires at t=0. This is what actually exposes
-          // read-check-write races — a steady rate gives V0 time to serialise.
           herd: {
             executor: "per-vu-iterations",
             vus: STUDENTS,
@@ -52,74 +62,34 @@ export const options = {
           },
         },
   thresholds: {
-    http_req_duration: ["p(99)<3000"],
+    // Not a gate: V1's retry storm legitimately reaches seconds on a hot section. A run
+    // that takes longer than this is a failed harness, not a slow version.
+    http_req_duration: ["p(99)<30000"],
   },
 };
 
-const created = new Counter("register_created");
-const conflict = new Counter("register_conflict");
-const other = new Counter("register_other");
-
-function login(email) {
-  const res = http.post(
-    `${BASE_URL}/api/v1/auth/login`,
-    JSON.stringify({ email, password: PASSWORD }),
-    { headers: { "Content-Type": "application/json" } },
-  );
-  const cookie = res.cookies.access_token?.[0]?.value;
-  if (!cookie) {
-    throw new Error(`login failed for ${email}: ${res.status} ${res.body}`);
-  }
-  return cookie;
-}
-
-export function setup() {
-  const tokens = [];
-  for (let i = 0; i < STUDENTS; i++) {
-    tokens.push(login(`student${i}@seatlock.test`));
-  }
-  return { tokens };
-}
-
-export default function (data) {
-  const token = data.tokens[(__VU - 1) % data.tokens.length];
-  const res = http.post(
-    `${BASE_URL}/api/v1/registrations`,
-    JSON.stringify({ sectionId: SECTION_ID }),
-    {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      tags: { scenario: "herd" },
-    },
-  );
-
-  if (res.status === 201) created.add(1);
-  else if (res.status === 409) conflict.add(1);
-  else other.add(1);
-
-  check(res, { "expected status": (r) => r.status === 201 || r.status === 409 });
+export default function () {
+  const burst = __ENV.MODE !== "rate";
+  if (burst) warmThenBarrier({ baseUrl: BASE_URL });
+  claim({
+    baseUrl: BASE_URL,
+    sectionId: SECTION_ID,
+    bearer: burst ? distinctBearer(__VU) : spreadBearer(__VU, __ITER),
+    // No idempotency key: this is the pure race, and a key adds a lookup before it.
+    tag: "herd",
+  });
 }
 
 export function handleSummary(data) {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const c = data.metrics.register_created?.values?.count ?? 0;
-  const k = data.metrics.register_conflict?.values?.count ?? 0;
-  const o = data.metrics.register_other?.values?.count ?? 0;
-  const v = data.metrics.http_req_duration?.values ?? {};
-  const summary = {
-    sectionId: SECTION_ID,
+  return summarise(data, {
+    profile: __ENV.MODE === "rate" ? "herd-rate" : "herd",
+    version: __ENV.VERSION || "adhoc",
+    section_id: SECTION_ID,
+    capacity: Number(__ENV.CAPACITY || 0),
     students: STUDENTS,
-    created: c,
-    conflict: k,
-    other: o,
-    p50_ms: v.med,
-    p95_ms: v["p(95)"],
-    p99_ms: v["p(99)"],
-  };
-  return {
-    [`load/results/herd-${stamp}.json`]: JSON.stringify(summary, null, 2),
-    stdout: `\ncreated=${c} conflict=${k} other=${o} p50=${v.med} p99=${v["p(99)"]}\n`,
-  };
+    mode: __ENV.MODE || "burst",
+    offered_rps_config: __ENV.MODE === "rate" ? RATE : null,
+    population: Number(__ENV.POPULATION || population),
+    created_helper: counts.created.name,
+  });
 }

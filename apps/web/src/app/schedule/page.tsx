@@ -42,24 +42,51 @@ export default async function SchedulePage() {
     conflictsWith(section, registered).map((other) => ({ section, other })),
   );
 
+  const contactHours = hours % 1 === 0 ? String(hours) : hours.toFixed(1);
+  const over = credits > CREDITS_CEILING;
+
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[15px] font-medium tracking-tight">My week</h1>
-          <p className="mt-0.5 text-[12px] text-muted">
-            {term?.name ?? "no term"} ·{" "}
-            <span className="num">{registered.length} sections</span> ·{" "}
-            <span className="num">{credits} credits</span> ·{" "}
-            <span className="num">{hours % 1 === 0 ? hours : hours.toFixed(1)} contact h/week</span>
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-4">
+        <div className="min-w-0">
+          <p className="label">{term ? `${term.name} · ${term.state}` : "Your week"}</p>
+          <h1 className="mt-1.5 text-[26px] font-medium leading-none tracking-[-0.025em]">
+            My week
+          </h1>
+          <p className="mt-2 text-[12px] text-muted">
+            {registered.length === 0
+              ? "Nothing claimed yet — the grid is built from real section times."
+              : `Built from the real meeting times of ${registered.length} claimed section${
+                  registered.length === 1 ? "" : "s"
+                }.`}
           </p>
         </div>
-        <Link
-          href="/"
-          className="rounded-sm border border-line px-3 py-1.5 text-[12px] text-fg hover:border-line-strong"
-        >
-          Claim another section
-        </Link>
+
+        <div className="flex shrink-0 items-end gap-7">
+          <dl className="flex gap-7">
+            <div>
+              <dt className="label">Sections</dt>
+              <dd className="num mt-1 text-[19px] leading-none">{registered.length}</dd>
+            </div>
+            <div>
+              <dt className="label">Credits</dt>
+              <dd className={`num mt-1 text-[19px] leading-none ${over ? "text-low" : ""}`}>
+                {credits}
+                <span className="text-[11px] text-muted">/{CREDITS_CEILING}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="label">Contact h</dt>
+              <dd className="num mt-1 text-[19px] leading-none">{contactHours}</dd>
+            </div>
+          </dl>
+          <Link
+            href="/"
+            className="flex h-9 items-center rounded-[3px] border border-accent/40 px-3 text-[12px] text-accent transition-colors hover:border-accent hover:bg-accent/10"
+          >
+            Claim another section
+          </Link>
+        </div>
       </header>
 
       {credits > CREDITS_CEILING && (
@@ -103,64 +130,61 @@ export default async function SchedulePage() {
           <WeekGrid sections={registered} variant="full" />
 
           <section aria-labelledby="registered-heading">
-            <div className="mb-2 flex items-baseline justify-between">
-              <h2
-                id="registered-heading"
-                className="text-[12px] font-medium uppercase tracking-wider text-muted"
-              >
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <h2 id="registered-heading" className="label">
                 Registered sections
               </h2>
-              <span className="num text-[11px] text-muted">
+              <span className="num text-[10px] text-muted">
                 {registered.length} active
               </span>
             </div>
 
-            <ul className="overflow-hidden rounded-md border border-line bg-surface">
-              <li className="hidden grid-cols-[72px_minmax(0,1fr)_170px_120px_56px] items-center gap-3 border-b border-line bg-surface-2 px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted md:grid">
+            <div className="overflow-hidden rounded-[4px] border border-line bg-surface">
+              <div className="label hidden grid-cols-[72px_minmax(0,1fr)_190px_150px_40px] gap-3 border-b border-line px-3 py-2 md:grid">
                 <span>Code</span>
                 <span>Course</span>
                 <span>When</span>
                 <span>Instructor</span>
                 <span className="text-right">Cr</span>
-              </li>
-              {registered.map((section) => (
-                <li
-                  key={section.id}
-                  className="grid grid-cols-[52px_minmax(0,1fr)_40px] items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 last:border-b-0 hover:bg-surface-2/60 md:grid-cols-[72px_minmax(0,1fr)_170px_120px_56px]"
-                >
-                  <Link
-                    href={`/sections/${section.id}`}
-                    className="num text-[12px] font-medium text-accent hover:underline"
+              </div>
+              <ul>
+                {registered.map((section) => (
+                  <li
+                    key={section.id}
+                    className="grid grid-cols-[52px_minmax(0,1fr)_40px] items-center gap-x-3 gap-y-0.5 border-b border-line/60 px-3 py-2.5 transition-colors last:border-b-0 hover:bg-surface-2/60 md:grid-cols-[72px_minmax(0,1fr)_190px_150px_40px]"
                   >
-                    {section.course.code}
-                  </Link>
-                  <div className="min-w-0">
                     <Link
                       href={`/sections/${section.id}`}
-                      className="block truncate text-[13px] text-fg hover:underline"
+                      className="num text-[12px] font-medium text-fg hover:text-accent"
                     >
-                      {section.course.title}
+                      {section.course.code}
                     </Link>
-                    <span className="text-[11px] text-muted">
-                      {section.course.department}
+                    <div className="min-w-0">
+                      <Link
+                        href={`/sections/${section.id}`}
+                        className="block truncate text-[13px] text-fg hover:text-accent"
+                      >
+                        {section.course.title}
+                      </Link>
+                      <span className="label mt-0.5 block">{section.course.department}</span>
+                      {/* One line on a phone: the columns that do not fit are folded in. */}
+                      <span className="num mt-1 block text-[11px] text-muted md:hidden">
+                        {scheduleLabel(section.schedule)} · {section.instructor}
+                      </span>
+                    </div>
+                    <span className="num hidden truncate text-[11px] text-muted md:block">
+                      {scheduleLabel(section.schedule)}
                     </span>
-                    {/* One line on a phone: the columns that do not fit are folded in. */}
-                    <span className="num mt-0.5 block text-[11px] text-muted md:hidden">
-                      {scheduleLabel(section.schedule)} · {section.instructor}
+                    <span className="hidden truncate text-[11px] text-muted md:block">
+                      {section.instructor}
                     </span>
-                  </div>
-                  <span className="num hidden truncate text-[11px] text-muted md:block">
-                    {scheduleLabel(section.schedule)}
-                  </span>
-                  <span className="hidden truncate text-[11px] text-muted md:block">
-                    {section.instructor}
-                  </span>
-                  <span className="num text-right text-[12px] text-fg">
-                    {section.course.credits}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    <span className="num text-right text-[12px] text-fg">
+                      {section.course.credits}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
         </>
       )}

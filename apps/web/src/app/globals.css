@@ -26,14 +26,14 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0a0c10;
-  --surface: #0e1116;
-  --surface-2: #12161c;
-  --line: #1d232b;
-  --line-strong: #2a323d;
-  --fg: #e7ecf3;
-  --muted: #8894a6;
-  --accent: #5aa2ff;
+  --bg: #060709;
+  --surface: #0b0d11;
+  --surface-2: #13171d;
+  --line: #1c2028;
+  --line-strong: #2c333d;
+  --fg: #e9ecf1;
+  --muted: #7d8797;
+  --accent: #7aa7ff;
   --avail: #3ddc97;
   --low: #f5b544;
   --full: #ff5d5d;
@@ -42,14 +42,14 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f7f9;
+  --bg: #f4f5f7;
   --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --line: #e2e6ec;
-  --line-strong: #ccd3dc;
-  --fg: #0e141b;
-  --muted: #5a6675;
-  --accent: #1f6feb;
+  --surface-2: #eef0f3;
+  --line: #e3e6ea;
+  --line-strong: #cbd1d9;
+  --fg: #0d1117;
+  --muted: #5b6472;
+  --accent: #2563eb;
   --avail: #0d8050;
   --low: #a06600;
   --full: #c02323;
@@ -81,6 +81,45 @@ body {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+/*
+ * Micro-label. The interface has three type sizes: a figure, a sentence, and this. The
+ * label is always uppercase and tracked out so it never competes with data for attention.
+ */
+.label {
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+/* A bordered surface. One definition, so panels cannot drift into six shades of grey. */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/*
+ * The seat meter: a track that fills as a section fills. An empty bar means every seat is
+ * free, a full bar means none is — the direction is legible without reading the number.
+ */
+.meter {
+  position: relative;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 999px;
+}
+
+.meter > span {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  transition: width 240ms ease;
 }
 
 :focus-visible {

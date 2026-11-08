@@ -14,7 +14,7 @@ export function UserMenu({ user }: { user: User | null }) {
     return (
       <Link
         href="/login"
-        className="rounded-md border border-line px-2.5 py-1.5 text-[13px] text-fg transition-colors hover:border-line-strong"
+        className="flex h-7 items-center rounded-[3px] border border-line px-2.5 text-[11px] text-fg transition-colors hover:border-line-strong"
       >
         Sign in
       </Link>
@@ -35,10 +35,10 @@ export function UserMenu({ user }: { user: User | null }) {
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="flex items-center gap-2 rounded-md border border-line px-2 py-1">
-        <span className="num text-[12px] text-fg">{handle}</span>
-        <span className="hidden text-[10px] uppercase tracking-wider text-muted sm:inline">
+    <div className="flex items-center gap-1">
+      <span className="flex h-7 items-center gap-1.5 rounded-[3px] border border-line px-1.5">
+        <span className="num text-[11px] text-fg">{handle}</span>
+        <span className="hidden text-[9px] uppercase tracking-[0.12em] text-muted sm:inline">
           {user.role}
         </span>
       </span>
@@ -46,9 +46,9 @@ export function UserMenu({ user }: { user: User | null }) {
         type="button"
         onClick={signOut}
         disabled={busy}
-        className="rounded-md px-2 py-1 text-[12px] text-muted transition-colors hover:text-fg disabled:opacity-50"
+        className="h-7 rounded-[3px] px-1.5 text-[11px] text-muted transition-colors hover:text-fg disabled:opacity-50"
       >
-        {busy ? "Signing out…" : "Sign out"}
+        {busy ? "…" : "Sign out"}
       </button>
     </div>
   );

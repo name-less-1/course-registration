@@ -31,6 +31,20 @@ export const metadata: Metadata = {
  */
 const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("seatlock-theme");document.documentElement.dataset.theme=t==="light"?"light":"dark";}catch(e){document.documentElement.dataset.theme="dark";}})();`;
 
+/**
+ * The strategy the API is running, in words.
+ *
+ * `SEAT_STRATEGY` values are internal identifiers; "v1b" on a footer tells a student nothing
+ * and reads like a build number that escaped. The deployment is worth stating — which claim
+ * path is answering is the whole point of this project — so it is stated in English.
+ */
+const STRATEGY_LABELS: Record<string, string> = {
+  v0: "naive claim",
+  v1: "transactional",
+  v1b: "atomic guard",
+  v2: "redis-gated",
+};
+
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -66,13 +80,15 @@ export default async function RootLayout({
 
         <footer className="mx-auto w-full max-w-[1400px] border-t border-line px-4 py-4 lg:px-6">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-            <span className="num">P14</span>
-            <span aria-hidden>·</span>
             <span>Seat counts refresh every 5&nbsp;s</span>
             <span aria-hidden>·</span>
             <span>Claims carry an idempotency key</span>
             <span aria-hidden>·</span>
-            <span className="num">{health ? health.strategy ?? "v?" : "api unreachable"}</span>
+            <span className="num">
+              {health
+                ? (STRATEGY_LABELS[health.strategy ?? ""] ?? health.strategy ?? "unknown")
+                : "api unreachable"}
+            </span>
           </p>
         </footer>
       </body>

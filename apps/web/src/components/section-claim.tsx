@@ -9,7 +9,7 @@ import type { ClaimResult } from "@/lib/types";
 type Outcome = "full" | "paused" | "denied" | "error";
 
 const BASE =
-  "block w-full rounded-sm border px-3 py-2 text-center text-[13px] font-medium transition-colors";
+  "block w-full rounded-[3px] border px-3 py-2.5 text-center text-[12px] font-medium transition-colors";
 
 /**
  * The claim control on the section page. It repeats the catalogue's state machine on

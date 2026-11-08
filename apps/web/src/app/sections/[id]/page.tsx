@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SectionClaim } from "@/components/section-claim";
 import { Unreachable } from "@/components/unreachable";
 import { currentTerm, seatState, type Health } from "@/lib/catalogue";
-import { conflictsWith, scheduleLabel } from "@/lib/schedule";
+import { conflictsWith } from "@/lib/schedule";
 import {
   authedServerFetch,
   getSession,
@@ -13,9 +13,15 @@ import {
 import type { Registration, Section, Term } from "@/lib/types";
 
 const SEAT_TONE = {
-  avail: "text-avail",
+  avail: "text-fg",
   low: "text-low",
   full: "text-full",
+} as const;
+
+const SEAT_FILL = {
+  avail: "bg-avail/55",
+  low: "bg-low",
+  full: "bg-full",
 } as const;
 
 /**
@@ -76,7 +82,7 @@ export default async function SectionPage({
   const bookedShown = Math.min(section.seatsBooked, cells);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1080px] space-y-6">
       <nav aria-label="Breadcrumb" className="text-[11px] text-muted">
         <Link href="/" className="hover:text-fg">
           Catalogue
@@ -87,44 +93,39 @@ export default async function SectionPage({
         <span className="num text-fg">{section.course.code}</span>
       </nav>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="num text-[22px] font-medium tracking-tight">
-              {section.course.code}
-            </h1>
-            {section.hot && (
-              <span className="rounded-sm border border-low/40 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-low">
-                high demand
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-[15px] text-fg">{section.course.title}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[12px] text-muted">
+          <p className="label flex flex-wrap items-center gap-x-2">
             <span>{section.course.department}</span>
+            <span aria-hidden>·</span>
             <span className="num">{section.course.credits} credits</span>
-            <span>{section.instructor}</span>
+            {section.hot && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="text-low">high demand</span>
+              </>
+            )}
           </p>
+          <h1 className="num mt-1.5 text-[32px] font-medium leading-none tracking-[-0.03em]">
+            {section.course.code}
+          </h1>
+          <p className="mt-2 text-[15px] leading-snug text-fg">{section.course.title}</p>
+          <p className="mt-1 text-[12px] text-muted">{section.instructor}</p>
         </div>
 
-        <div className="text-right">
-          <p className={`num text-[26px] leading-none ${SEAT_TONE[seats]}`}>
+        <div className="shrink-0 text-right">
+          <p className={`num text-[34px] leading-none tracking-[-0.03em] ${SEAT_TONE[seats]}`}>
             {section.available}
           </p>
-          <p className="mt-1 text-[11px] uppercase tracking-wider text-muted">
-            of {section.capacity} free
-          </p>
+          <p className="label mt-1.5">of {section.capacity} seats free</p>
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-6">
-          <section
-            aria-labelledby="seats-heading"
-            className="rounded-md border border-line bg-surface p-4"
-          >
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-5">
+          <section aria-labelledby="seats-heading" className="panel p-4">
             <div className="mb-3 flex items-baseline justify-between">
-              <h2 id="seats-heading" className="text-[12px] font-medium uppercase tracking-wider text-muted">
+              <h2 id="seats-heading" className="label">
                 Seats
               </h2>
               <span className="num text-[11px] text-muted">
@@ -132,83 +133,130 @@ export default async function SectionPage({
               </span>
             </div>
 
-            <div
-              role="img"
-              aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
-              className="flex flex-wrap gap-1"
-            >
-              {Array.from({ length: cells }, (_, i) => (
-                <span
-                  key={i}
-                  className={`h-[11px] w-[11px] rounded-[2px] border ${
-                    i < bookedShown
-                      ? "border-line-strong bg-line-strong"
-                      : "border-avail/40 bg-avail/10"
-                  }`}
-                />
-              ))}
-            </div>
+            <div className="mt-3 grid gap-5 sm:grid-cols-[minmax(0,1fr)_144px]">
+              <div>
+                <div
+                  role="img"
+                  aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
+                  className="grid max-w-[380px] grid-cols-[repeat(auto-fill,minmax(10px,1fr))] gap-1"
+                >
+                  {Array.from({ length: cells }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`h-[10px] w-[10px] rounded-[1px] border ${
+                        i < bookedShown
+                          ? "border-line-strong bg-line-strong"
+                          : "border-avail/35 bg-avail/10"
+                      }`}
+                    />
+                  ))}
+                </div>
 
-            {section.capacity > SEAT_MAP_LIMIT && (
-              <p className="mt-2 text-[11px] text-muted">
-                Showing the first {SEAT_MAP_LIMIT} of {section.capacity} seats — the count
-                above is the whole section.
-              </p>
-            )}
+                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
+                  <span className="flex items-center gap-1.5 text-[10px] text-muted">
+                    <span className="h-[10px] w-[10px] rounded-[1px] border border-line-strong bg-line-strong" />
+                    taken
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[10px] text-muted">
+                    <span className="h-[10px] w-[10px] rounded-[1px] border border-avail/35 bg-avail/10" />
+                    free
+                  </span>
+                  {section.capacity > SEAT_MAP_LIMIT && (
+                    <span className="ml-auto text-[10px] text-muted">
+                      showing the first {SEAT_MAP_LIMIT} of {section.capacity}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <dl className="flex justify-between gap-4 border-line sm:block sm:divide-y sm:divide-line sm:border-l sm:pl-5 sm:text-right">
+                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
+                  <dt className="label">Free</dt>
+                  <dd className={`num text-[20px] leading-tight ${SEAT_TONE[seats]}`}>
+                    {section.available}
+                  </dd>
+                </div>
+                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
+                  <dt className="label">Taken</dt>
+                  <dd className="num text-[20px] leading-tight">{section.seatsBooked}</dd>
+                </div>
+                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
+                  <dt className="label">Capacity</dt>
+                  <dd className="num text-[20px] leading-tight text-muted">
+                    {section.capacity}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </section>
 
-          <section
-            aria-labelledby="meets-heading"
-            className="rounded-md border border-line bg-surface p-4"
-          >
-            <h2 id="meets-heading" className="text-[12px] font-medium uppercase tracking-wider text-muted">
+          <section aria-labelledby="meets-heading" className="panel p-4">
+            <h2 id="meets-heading" className="label">
               Meetings
             </h2>
-            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-muted">Days</dt>
-                <dd className="num mt-0.5 text-[13px]">
+            <dl className="mt-3 grid grid-cols-3 divide-x divide-line">
+              <div className="pr-3">
+                <dt className="label">Days</dt>
+                <dd className="num mt-1 text-[13px] text-fg">
                   {(section.schedule.days ?? []).join(" · ") || "—"}
                 </dd>
               </div>
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-muted">Time</dt>
-                <dd className="num mt-0.5 text-[13px]">
+              <div className="px-3">
+                <dt className="label">Time</dt>
+                <dd className="num mt-1 text-[13px] text-fg">
                   {section.schedule.start && section.schedule.end
                     ? `${section.schedule.start}–${section.schedule.end}`
                     : "—"}
                 </dd>
               </div>
-              <div>
-                <dt className="text-[10px] uppercase tracking-wider text-muted">Room</dt>
-                <dd className="num mt-0.5 text-[13px]">
+              <div className="pl-3">
+                <dt className="label">Room</dt>
+                <dd className="num mt-1 text-[13px] text-fg">
                   {section.schedule.room ?? "—"}
                 </dd>
               </div>
             </dl>
 
             {mySections.length > 0 && (
-              <div className="mt-4 border-t border-line pt-3">
-                <p className="text-[11px] text-muted">
-                  {clashes.length > 0
-                    ? `Overlaps ${clashes.join(", ")} in your current registration.`
-                    : "No overlap with the sections you already hold."}
-                </p>
-              </div>
+              <p
+                className={`mt-3 border-t border-line pt-2.5 text-[11px] ${
+                  clashes.length > 0 ? "text-low" : "text-muted"
+                }`}
+              >
+                {clashes.length > 0
+                  ? `Overlaps ${clashes.join(", ")} in your current registration.`
+                  : "No overlap with the sections you already hold."}
+              </p>
             )}
           </section>
         </div>
 
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <div className="space-y-3 rounded-md border border-line bg-surface p-4">
+          <div className="panel p-4">
             <div className="flex items-baseline justify-between">
-              <span className="text-[12px] text-muted">Availability</span>
+              <span className="label">Availability</span>
               <span className={`num text-[13px] ${SEAT_TONE[seats]}`}>
-                {section.available}/{section.capacity}
+                {section.available}
+                <span className="text-[10px] text-muted">/{section.capacity}</span>
               </span>
             </div>
+            <span className="meter mt-2 block h-[4px] bg-line-strong/40">
+              <span
+                className={SEAT_FILL[seats]}
+                style={{
+                  width: `${
+                    section.capacity > 0
+                      ? Math.min(
+                          100,
+                          ((section.capacity - section.available) / section.capacity) * 100,
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
+            </span>
 
-            <div className="border-t border-line pt-3">
+            <div className="mt-4 border-t border-line pt-4">
               <SectionClaim
                 section={{ id: section.id, available: section.available }}
                 registered={registeredHere}
@@ -218,15 +266,11 @@ export default async function SectionPage({
               />
             </div>
 
-            <p className="text-[11px] leading-relaxed text-muted">
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
               One seat per student per section. A retried claim carries the same
               idempotency key, so it can never book twice.
             </p>
           </div>
-
-          <p className="num mt-3 text-[11px] text-muted">
-            {scheduleLabel(section.schedule)}
-          </p>
         </aside>
       </div>
     </div>

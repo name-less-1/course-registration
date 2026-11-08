@@ -107,7 +107,7 @@ export function AuthForm({
       <div>
         <label
           htmlFor="email"
-          className="mb-1 block text-[11px] uppercase tracking-wider text-muted"
+          className="label mb-1.5 block"
         >
           Email
         </label>
@@ -118,7 +118,7 @@ export function AuthForm({
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-sm border border-line bg-surface-2 px-2.5 py-2 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent"
+          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60"
           placeholder="you@university.edu"
         />
       </div>
@@ -127,7 +127,7 @@ export function AuthForm({
         <div>
           <label
             htmlFor="studentId"
-            className="mb-1 flex items-baseline justify-between text-[11px] uppercase tracking-wider text-muted"
+            className="label mb-1.5 flex items-baseline justify-between"
           >
             <span>Student ID</span>
             <span className="normal-case tracking-normal text-muted">optional</span>
@@ -137,7 +137,7 @@ export function AuthForm({
             name="studentId"
             value={studentId}
             onChange={(e) => setStudentId(e.target.value)}
-            className="num w-full rounded-sm border border-line bg-surface-2 px-2.5 py-2 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent"
+            className="num h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60"
             placeholder="S1000123"
           />
         </div>
@@ -146,7 +146,7 @@ export function AuthForm({
       <div>
         <label
           htmlFor="password"
-          className="mb-1 block text-[11px] uppercase tracking-wider text-muted"
+          className="label mb-1.5 block"
         >
           Password
         </label>
@@ -157,7 +157,7 @@ export function AuthForm({
           autoComplete={isSignup ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-sm border border-line bg-surface-2 px-2.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none focus:border-accent/60"
         />
       </div>
 
@@ -165,7 +165,7 @@ export function AuthForm({
         <div>
           <label
             htmlFor="confirm"
-            className="mb-1 block text-[11px] uppercase tracking-wider text-muted"
+            className="label mb-1.5 block"
           >
             Confirm password
           </label>
@@ -176,7 +176,7 @@ export function AuthForm({
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="w-full rounded-sm border border-line bg-surface-2 px-2.5 py-2 text-[13px] text-fg outline-none focus:border-accent"
+            className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none focus:border-accent/60"
           />
         </div>
       )}
@@ -196,7 +196,7 @@ export function AuthForm({
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-sm border border-accent/50 bg-accent/10 py-2 text-[13px] font-medium text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
+        className="h-10 w-full rounded-[3px] bg-accent text-[13px] font-medium text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {busy
           ? isSignup

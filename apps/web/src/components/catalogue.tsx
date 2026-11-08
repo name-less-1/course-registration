@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, ApiError, postJson } from "@/lib/api";
 import { creditsOf, departmentOf, seatState } from "@/lib/catalogue";
-import { conflictsWith, scheduleLabel, weekOrder } from "@/lib/schedule";
+import type { SeatState } from "@/lib/catalogue";
+import { conflictsWith, weekOrder } from "@/lib/schedule";
 import type { ClaimResult, Section, Term } from "@/lib/types";
 import { WeekGrid } from "./week-grid";
 
@@ -17,13 +18,55 @@ type Outcome =
 
 type Sort = "availability" | "code" | "credits";
 
-const SEAT_TONE: Record<"avail" | "low" | "full", string> = {
-  avail: "text-avail",
+const SEAT_TONE: Record<SeatState, string> = {
+  avail: "text-fg",
   low: "text-low",
   full: "text-full",
 };
 
+const SEAT_FILL: Record<SeatState, string> = {
+  avail: "bg-avail/55",
+  low: "bg-low",
+  full: "bg-full",
+};
+
 const CREDITS_CEILING = 21;
+
+interface Group {
+  key: string;
+  course: Section["course"];
+  sections: Section[];
+  available: number;
+  capacity: number;
+  hot: boolean;
+}
+
+function pct(part: number, whole: number): string {
+  if (whole <= 0) return "0%";
+  return `${Math.min(100, Math.max(0, (part / whole) * 100))}%`;
+}
+
+/**
+ * A section's fill, not its emptiness. An empty bar reads "nothing taken", a full bar
+ * reads "no seats" — the same direction as a queue, and the opposite of a fuel gauge
+ * that would make a nearly full section look healthy.
+ */
+function SeatMeter({
+  available,
+  capacity,
+  className = "",
+}: {
+  available: number;
+  capacity: number;
+  className?: string;
+}) {
+  const state = seatState(available);
+  return (
+    <span className={`meter block ${className}`} aria-hidden>
+      <span className={SEAT_FILL[state]} style={{ width: pct(capacity - available, capacity) }} />
+    </span>
+  );
+}
 
 export function Catalogue({
   initialSections,
@@ -51,6 +94,7 @@ export function Catalogue({
   const [hideFull, setHideFull] = useState(false);
   const [sort, setSort] = useState<Sort>("code");
   const [active, setActive] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
   const [secondsAgo, setSecondsAgo] = useState(0);
   const [pollFailed, setPollFailed] = useState(false);
@@ -67,6 +111,21 @@ export function Catalogue({
 
   const departments = useMemo(
     () => [...new Set(sections.map(departmentOf))].sort(),
+    [sections],
+  );
+
+  const courseCount = useMemo(
+    () => new Set(sections.map((s) => s.course.code)).size,
+    [sections],
+  );
+
+  const totals = useMemo(
+    () => ({
+      free: sections.reduce((sum, s) => sum + s.available, 0),
+      capacity: sections.reduce((sum, s) => sum + s.capacity, 0),
+      hot: sections.filter((s) => s.hot).length,
+      full: sections.filter((s) => s.available <= 0).length,
+    }),
     [sections],
   );
 
@@ -99,6 +158,40 @@ export function Catalogue({
   }, [sections, query, department, hideFull, sort]);
 
   /**
+   * Courses, not sections, are the unit a student thinks in. Sorting happens on the flat
+   * list first, so grouping cannot disturb the chosen order: the map just folds adjacent
+   * rows of the same course together.
+   */
+  const groups = useMemo(() => {
+    const map = new Map<string, Group>();
+    for (const section of rows) {
+      const key = section.course.code;
+      const group = map.get(key);
+      if (group) {
+        group.sections.push(section);
+        group.available += section.available;
+        group.capacity += section.capacity;
+        group.hot = group.hot || Boolean(section.hot);
+      } else {
+        map.set(key, {
+          key,
+          course: section.course,
+          sections: [section],
+          available: section.available,
+          capacity: section.capacity,
+          hot: Boolean(section.hot),
+        });
+      }
+    }
+    return [...map.values()];
+  }, [rows]);
+
+  const flatIndex = useMemo(
+    () => new Map(rows.map((section, index) => [section.id, index])),
+    [rows],
+  );
+
+  /**
    * Section labels. A course has five sections and the API has no section-number field,
    * so "BI245" alone appears five times and looks like a duplicate row. The ordinal is
    * derived from the same week order the timetable uses; it is a label, not an identity.
@@ -110,11 +203,11 @@ export function Catalogue({
       if (list) list.push(section);
       else byCourse.set(section.course.code, [section]);
     }
-    const map = new Map<string, number>();
+    const map = new Map<string, string>();
     for (const list of byCourse.values()) {
       list
         .sort((a, b) => weekOrder(a) - weekOrder(b) || a.id.localeCompare(b.id))
-        .forEach((section, index) => map.set(section.id, index + 1));
+        .forEach((section, index) => map.set(section.id, `L${String(index + 1).padStart(2, "0")}`));
     }
     return map;
   }, [sections]);
@@ -148,6 +241,14 @@ export function Catalogue({
     );
     return () => clearInterval(timer);
   }, [updatedAt]);
+
+  // Keyboard selection must stay on screen even when the list is longer than the window.
+  useEffect(() => {
+    if (active === null) return;
+    document
+      .querySelector<HTMLElement>(`[data-row="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   const claim = useCallback(
     async (section: Section) => {
@@ -235,6 +336,10 @@ export function Catalogue({
         setActive((i) => Math.max(0, i === null ? 0 : i - 1));
         return;
       }
+      if (event.key === "Escape") {
+        setActive(null);
+        return;
+      }
       if (event.key === "Enter" && active !== null && rows[active]) {
         event.preventDefault();
         void claim(rows[active]);
@@ -245,176 +350,299 @@ export function Catalogue({
     return () => window.removeEventListener("keydown", onKey);
   }, [rows, active, claim]);
 
+  // The week panel doubles as a preview: pointing at a section draws it where it would
+  // land, so a clash is visible before the button is pressed rather than after.
+  const preview = useMemo(() => {
+    const id = hovered ?? (active !== null ? rows[active]?.id : null);
+    if (!id) return null;
+    const section = sections.find((s) => s.id === id);
+    if (!section || registeredIds.has(section.id)) return null;
+    return section;
+  }, [hovered, active, rows, sections, registeredIds]);
+
+  const previewClash = useMemo(
+    () => (preview ? conflictsWith(preview, registered).length > 0 : false),
+    [preview, registered],
+  );
+
   const credits = creditsOf(registered);
   const overCeiling = credits > CREDITS_CEILING;
 
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_336px]">
         <section aria-labelledby="catalogue-heading" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 id="catalogue-heading" className="text-[15px] font-medium tracking-tight">
-                {term ? `${term.name} catalogue` : "Catalogue"}
+          {/* Masthead: the term, the size of the catalogue, and the numbers that decide
+              whether a student is going to have a good afternoon. */}
+          <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-4">
+            <div className="min-w-0">
+              <p className="label">
+                {term ? `${term.name} · ${term.state}` : "Catalogue"}
+              </p>
+              <h1
+                id="catalogue-heading"
+                className="mt-1.5 text-[26px] font-medium leading-none tracking-[-0.025em]"
+              >
+                Catalogue
               </h1>
-              <p className="mt-0.5 text-[12px] text-muted">
+              <p className="mt-2 text-[12px] text-muted">
                 {reachable
-                  ? `${sections.length} sections · ${departments.length} departments`
+                  ? `${sections.length} sections · ${courseCount} courses · ${departments.length} departments`
                   : "the API did not answer — retrying"}
-                {" · "}
-                <span className="num">
-                  {pollFailed ? "stale" : `updated ${secondsAgo}s ago`}
-                </span>
               </p>
             </div>
-            <p className="text-[11px] text-muted">
-              <kbd className="num rounded-sm border border-line px-1">/</kbd> search ·{" "}
-              <kbd className="num rounded-sm border border-line px-1">j</kbd>
-              <kbd className="num rounded-sm border border-line px-1">k</kbd> move ·{" "}
-              <kbd className="num rounded-sm border border-line px-1">↵</kbd> claim
-            </p>
+
+            <dl className="flex shrink-0 gap-7">
+              <div>
+                <dt className="label">Seats free</dt>
+                <dd className="num mt-1 text-[19px] leading-none">
+                  {totals.free.toLocaleString("en-GB")}
+                  <span className="text-[11px] text-muted">
+                    /{totals.capacity.toLocaleString("en-GB")}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt className="label">High demand</dt>
+                <dd className={`num mt-1 text-[19px] leading-none ${totals.hot ? "text-low" : "text-muted"}`}>
+                  {totals.hot}
+                </dd>
+              </div>
+              <div>
+                <dt className="label">Full</dt>
+                <dd className={`num mt-1 text-[19px] leading-none ${totals.full ? "text-full" : "text-muted"}`}>
+                  {totals.full}
+                </dd>
+              </div>
+            </dl>
+          </header>
+
+          <div className="sticky top-0 z-20 -mx-4 mt-4 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur lg:top-14 lg:-mx-6 lg:px-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 basis-full sm:basis-0 sm:flex-1">
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search code, title, instructor, room"
+                  aria-label="Search sections"
+                  className="h-9 w-full rounded-[3px] border border-line bg-surface pl-3 pr-9 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60 sm:max-w-sm"
+                />
+                <kbd className="num pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[2px] border border-line px-1 text-[10px] text-muted">
+                  /
+                </kbd>
+              </div>
+
+              <select
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                aria-label="Filter by department"
+                className="h-9 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-[12px] text-fg outline-none focus:border-accent/60"
+              >
+                <option value="all">All departments</option>
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as Sort)}
+                aria-label="Sort sections"
+                className="h-9 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-[12px] text-fg outline-none focus:border-accent/60"
+              >
+                <option value="code">Course code</option>
+                <option value="availability">Most seats</option>
+                <option value="credits">Credits</option>
+              </select>
+
+              <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] px-1 text-[12px] text-muted">
+                <input
+                  type="checkbox"
+                  checked={hideFull}
+                  onChange={(e) => setHideFull(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--accent)]"
+                />
+                Hide full
+              </label>
+
+              <div className="num ml-auto hidden items-center gap-2 text-[11px] sm:flex">
+                <span className={pollFailed ? "text-low" : "text-muted"}>
+                  {pollFailed ? "stale" : `updated ${secondsAgo}s ago`}
+                </span>
+                <span className="text-muted" aria-hidden>
+                  ·
+                </span>
+                <span className="text-fg">
+                  {rows.length}
+                  <span className="text-muted">/{sections.length}</span>
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface p-2">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search code, title, instructor, room"
-              aria-label="Search sections"
-              className="min-w-0 basis-full rounded-sm border border-line bg-surface-2 px-2.5 py-1.5 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent sm:basis-0 sm:flex-1"
-            />
-            <select
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              aria-label="Filter by department"
-              className="min-w-0 flex-1 rounded-sm border border-line bg-surface-2 px-2 py-1.5 text-[12px] text-fg sm:flex-none"
-            >
-              <option value="all">All departments</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              aria-label="Sort sections"
-              className="min-w-0 flex-1 rounded-sm border border-line bg-surface-2 px-2 py-1.5 text-[12px] text-fg sm:flex-none"
-            >
-              <option value="code">Course code</option>
-              <option value="availability">Most seats</option>
-              <option value="credits">Credits</option>
-            </select>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
-              <input
-                type="checkbox"
-                checked={hideFull}
-                onChange={(e) => setHideFull(e.target.checked)}
-                className="h-3.5 w-3.5 accent-[var(--accent)]"
-              />
-              Hide full
-            </label>
-            <span className="num ml-auto text-[11px] text-muted">
-              {rows.length}/{sections.length}
-            </span>
-          </div>
-
-          <ul className="overflow-hidden rounded-md border border-line bg-surface">
-            <li className="hidden grid-cols-[70px_minmax(0,1fr)_86px_104px] items-center gap-3 border-b border-line bg-surface-2 px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted md:grid">
-              <span>Code</span>
+          <div className="mt-3 overflow-hidden rounded-[4px] border border-line bg-surface">
+            <div className="label hidden grid-cols-[64px_minmax(0,1fr)_92px_92px] gap-x-3 border-b border-line px-3 py-2 md:grid">
+              <span>#</span>
               <span>Section</span>
-              <span className="text-right">Seats</span>
+              <span className="text-right">Seats free</span>
               <span className="text-right">Action</span>
-            </li>
+            </div>
 
-            {rows.map((section, index) => {
-              const conflicts = conflictsWith(section, registered);
-              const outcome = outcomes[section.id];
-              const isRegistered = registeredIds.has(section.id);
-              const seats = seatState(section.available);
-              const isPending = pending === section.id;
-              const isActive = active === index;
-              const ordinal = ordinals.get(section.id) ?? 0;
-
+            {groups.map((group, groupIndex) => {
+              const free = seatState(group.available);
               return (
-                <li
-                  key={section.id}
-                  className={`grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 transition-colors last:border-b-0 md:grid-cols-[70px_minmax(0,1fr)_86px_104px] ${
-                    isActive ? "bg-surface-2" : "hover:bg-surface-2/60"
-                  }`}
-                  aria-current={isActive ? "true" : undefined}
+                <section
+                  key={group.key}
+                  aria-label={`${group.course.code} ${group.course.title}`}
+                  className={groupIndex === 0 ? "" : "border-t border-line"}
                 >
-                  <Link
-                    href={`/sections/${section.id}`}
-                    className="num text-[12px] font-medium text-accent hover:underline"
-                  >
-                    {section.course.code}
-                    {ordinal > 0 && (
-                      <span className="block text-[10px] font-normal text-muted">
-                        L{String(ordinal).padStart(2, "0")}
-                      </span>
-                    )}
-                  </Link>
+                  {/* Course band: identity and aggregate, so five sections of one course
+                      read as one choice with five times, not five unrelated rows. */}
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 bg-surface-2 px-3 py-2.5">
+                    <span className="num text-[17px] font-medium leading-none tracking-[-0.03em]">
+                      {group.course.code}
+                    </span>
 
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/sections/${section.id}`}
-                        className="truncate text-[13px] text-fg hover:underline"
-                      >
-                        {section.course.title}
-                      </Link>
-                      {section.hot && (
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="truncate text-[13px] text-fg">
+                          {group.course.title}
+                        </span>
+                        {group.hot && (
+                          <span
+                            className="shrink-0 rounded-[2px] border border-low/40 px-1 text-[9px] uppercase tracking-[0.12em] text-low"
+                            title="High-demand section (the seeded 80/20 skew)"
+                          >
+                            hot
+                          </span>
+                        )}
+                      </div>
+                      <p className="label mt-1 truncate">
+                        {group.course.department} · {group.course.credits} cr
+                        <span className="hidden sm:inline">
+                          {" "}
+                          · {group.sections.length} section
+                          {group.sections.length === 1 ? "" : "s"}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <div className="text-right">
+                        <span className={`num text-[15px] leading-none ${SEAT_TONE[free]}`}>
+                          {group.available}
+                        </span>
+                        <span className="num text-[10px] text-muted">/{group.capacity}</span>
+                      </div>
+                      <span className="meter h-[4px] w-14 bg-line-strong/40">
                         <span
-                          className="shrink-0 rounded-sm border border-low/40 px-1 text-[9px] uppercase tracking-wider text-low"
-                          title="High-demand section (the seeded 80/20 skew)"
-                        >
-                          hot
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px] text-muted">
-                      <span>{section.instructor}</span>
-                      <span className="num">{scheduleLabel(section.schedule)}</span>
-                      <span className="num">{section.course.credits} cr</span>
-                      <span className={`num md:hidden ${SEAT_TONE[seats]}`}>
-                        {section.available}/{section.capacity}
+                          className={SEAT_FILL[free]}
+                          style={{ width: pct(group.capacity - group.available, group.capacity) }}
+                        />
                       </span>
-                      {conflicts.length > 0 && (
-                        <span className="text-low">
-                          clashes with {conflicts.map((c) => c.course.code).join(", ")}
-                        </span>
-                      )}
                     </div>
                   </div>
 
-                  <div
-                    className={`num hidden text-right text-[12px] md:block ${SEAT_TONE[seats]}`}
-                  >
-                    {section.available}
-                    <span className="text-muted">/{section.capacity}</span>
-                  </div>
+                  <ul className="last:border-b-0">
+                    {group.sections.map((section) => {
+                      const index = flatIndex.get(section.id) ?? 0;
+                      const conflicts = conflictsWith(section, registered);
+                      const outcome = outcomes[section.id];
+                      const isRegistered = registeredIds.has(section.id);
+                      const seats = seatState(section.available);
+                      const isPending = pending === section.id;
+                      const isActive = active === index;
+                      const isHovered = hovered === section.id;
+                      const label = ordinals.get(section.id) ?? "L??";
 
-                  <div className="flex justify-end">
-                    <ClaimButton
-                      section={section}
-                      outcome={outcome}
-                      registered={isRegistered}
-                      pending={isPending}
-                      signedIn={signedIn}
-                      open={term?.state === "open"}
-                      clashes={conflicts.length > 0}
-                      onClaim={() => void claim(section)}
-                    />
-                  </div>
-                </li>
+                      return (
+                        <li
+                          key={section.id}
+                          data-row={index}
+                          onMouseEnter={() => setHovered(section.id)}
+                          onMouseLeave={() => setHovered((id) => (id === section.id ? null : id))}
+                          aria-current={isActive ? "true" : undefined}
+                          className={`grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line/60 py-2 pl-3 pr-3 transition-colors first:border-t-0 md:grid-cols-[64px_minmax(0,1fr)_92px_92px] ${
+                            isActive
+                              ? "bg-surface-2 shadow-[inset_2px_0_0_var(--accent)]"
+                              : isHovered
+                                ? "bg-surface-2/70"
+                                : ""
+                          }`}
+                        >
+                          <Link href={`/sections/${section.id}`} className="group block">
+                            <span className="num block text-[9px] leading-tight tracking-[0.04em] text-muted">
+                              {section.course.code}
+                            </span>
+                            <span className="num block text-[12px] leading-tight text-fg group-hover:text-accent">
+                              {label}
+                            </span>
+                          </Link>
+
+                          <div className="min-w-0">
+                            <div className="flex items-baseline gap-x-1.5">
+                              <span className="num whitespace-nowrap text-[11px] text-fg sm:text-[12px]">
+                                {(section.schedule.days ?? []).join("/")}{" "}
+                                {section.schedule.start && section.schedule.end
+                                  ? `${section.schedule.start}–${section.schedule.end}`
+                                  : ""}
+                              </span>
+                              {section.schedule.room && (
+                                <span className="num hidden shrink-0 text-[11px] text-muted sm:inline">
+                                  · {section.schedule.room}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-muted">
+                              <span className="min-w-0 truncate">{section.instructor}</span>
+                              {conflicts.length > 0 && (
+                                <span className="shrink-0 text-low">
+                                  clash · {conflicts.map((c) => c.course.code).join(", ")}
+                                </span>
+                              )}
+                              <span className={`num shrink-0 md:hidden ${SEAT_TONE[seats]}`}>
+                                {section.available}/{section.capacity}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="hidden text-right md:block">
+                            <span className={`num text-[12px] ${SEAT_TONE[seats]}`}>
+                              {section.available}
+                              <span className="text-[10px] text-muted">/{section.capacity}</span>
+                            </span>
+                            <SeatMeter
+                              available={section.available}
+                              capacity={section.capacity}
+                              className="ml-auto mt-1 h-[4px] w-[72px] bg-line-strong/40"
+                            />
+                          </div>
+
+                          <div className="flex justify-end">
+                            <ClaimButton
+                              section={section}
+                              outcome={outcome}
+                              registered={isRegistered}
+                              pending={isPending}
+                              signedIn={signedIn}
+                              open={term?.state === "open"}
+                              clashes={conflicts.length > 0}
+                              onClaim={() => void claim(section)}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               );
             })}
 
             {rows.length === 0 && (
-              <li className="px-3 py-12 text-center">
+              <div className="px-3 py-16 text-center">
                 <p className="text-[13px] text-fg">No sections match these filters.</p>
                 <button
                   type="button"
@@ -427,9 +655,20 @@ export function Catalogue({
                 >
                   Clear filters
                 </button>
-              </li>
+              </div>
             )}
-          </ul>
+          </div>
+
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+            <span>
+              <kbd className="num rounded-[2px] border border-line px-1">j</kbd>
+              <kbd className="num ml-0.5 rounded-[2px] border border-line px-1">k</kbd> move
+            </span>
+            <span>
+              <kbd className="num rounded-[2px] border border-line px-1">↵</kbd> claim
+            </span>
+            <span className="hidden sm:inline">point at a section to preview it on your week</span>
+          </p>
 
           <p aria-live="polite" className="sr-only">
             {announcement}
@@ -437,26 +676,39 @@ export function Catalogue({
         </section>
 
         <aside className="hidden lg:block">
-          <div className="sticky top-20 space-y-4">
-            <WeekGrid sections={registered} />
-            <div className="rounded-md border border-line bg-surface p-3">
+          <div className="sticky top-20 space-y-3">
+            <WeekGrid
+              sections={registered}
+              preview={preview}
+              previewClash={previewClash}
+            />
+
+            <div className="panel px-3 py-2.5">
               <div className="flex items-baseline justify-between">
-                <span className="text-[12px] text-muted">Credits</span>
-                <span className={`num text-[13px] ${overCeiling ? "text-low" : "text-fg"}`}>
-                  {credits}/{CREDITS_CEILING}
+                <span className="label">Credits</span>
+                <span className={`num text-[12px] ${overCeiling ? "text-low" : "text-fg"}`}>
+                  {credits}
+                  <span className="text-muted">/{CREDITS_CEILING}</span>
                 </span>
               </div>
+              <span className="meter mt-2 block h-[3px]">
+                <span
+                  className={overCeiling ? "bg-low" : "bg-fg/35"}
+                  style={{ width: pct(credits, CREDITS_CEILING) }}
+                />
+              </span>
               {overCeiling && (
-                <p className="mt-1 text-[11px] text-low">
+                <p className="mt-2 text-[11px] leading-relaxed text-low">
                   Above a typical full load. Registration is not blocked — the rule is
                   advisory.
                 </p>
               )}
               <Link
                 href="/schedule"
-                className="mt-3 inline-block text-[12px] text-accent hover:underline"
+                className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11px] text-muted transition-colors hover:text-fg"
               >
-                Open my week →
+                <span>Open my week</span>
+                <span aria-hidden>→</span>
               </Link>
             </div>
           </div>
@@ -486,11 +738,11 @@ function ClaimButton({
   onClaim: () => void;
 }) {
   const base =
-    "w-[104px] rounded-sm border px-2 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed";
+    "inline-flex h-6 w-[80px] items-center justify-center rounded-[3px] border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed";
 
   if (registered) {
     return (
-      <span className={`${base} border-avail/40 bg-avail/10 text-center text-avail`}>
+      <span className={`${base} border-avail/35 bg-avail/10 text-avail`}>
         Registered
       </span>
     );
@@ -500,7 +752,7 @@ function ClaimButton({
     return (
       <Link
         href="/login?next=%2F"
-        className={`${base} border-line bg-surface-2 text-center text-fg hover:border-line-strong`}
+        className={`${base} border-line bg-surface-2 text-fg hover:border-line-strong`}
       >
         Sign in
       </Link>
@@ -509,24 +761,20 @@ function ClaimButton({
 
   if (!open) {
     return (
-      <span className={`${base} border-line bg-surface-2 text-center text-muted`}>
-        Closed
-      </span>
+      <span className={`${base} border-line bg-surface-2 text-muted`}>Closed</span>
     );
   }
 
   if (section.available <= 0 || outcome?.kind === "full") {
     return (
-      <span className={`${base} border-full/40 bg-full/10 text-center text-full`}>
-        Full
-      </span>
+      <span className={`${base} border-full/35 bg-full/10 text-full`}>Full</span>
     );
   }
 
   if (outcome?.kind === "paused") {
     return (
       <span
-        className={`${base} border-paused/40 bg-paused/10 text-center text-paused`}
+        className={`${base} border-paused/35 bg-paused/10 text-paused`}
         title="The Redis seat gate cannot answer, and this deployment is configured to stop rather than guess."
       >
         Paused
@@ -536,9 +784,7 @@ function ClaimButton({
 
   if (outcome?.kind === "denied") {
     return (
-      <span className={`${base} border-line bg-surface-2 text-center text-muted`}>
-        Students only
-      </span>
+      <span className={`${base} border-line bg-surface-2 text-muted`}>Students</span>
     );
   }
 
@@ -568,9 +814,9 @@ function ClaimButton({
       type="button"
       onClick={onClaim}
       disabled={pending}
-      className={`${base} border-accent/50 bg-accent/10 text-accent hover:bg-accent/20`}
+      className={`${base} border-accent/40 text-accent hover:border-accent hover:bg-accent/10`}
     >
-      {pending ? "Claiming…" : "Claim"}
+      {pending ? "…" : "Claim"}
     </button>
   );
 }

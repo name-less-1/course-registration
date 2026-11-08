@@ -6,17 +6,27 @@ import {
   WEEK,
   blockColumns,
   blockGeometry,
-  scheduleLabel,
 } from "@/lib/schedule";
 import { creditsOf } from "@/lib/catalogue";
 import type { Section } from "@/lib/types";
 
-function hourLabels(): string[] {
-  const labels: string[] = [];
-  for (let m = GRID_START; m < GRID_END; m += 60) {
-    labels.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:00`);
+/**
+ * Tick marks every two hours, running 08:00 to 18:00 inclusive.
+ *
+ * The offset is a fraction of the whole span, not `i / (ticks - 1)` over a list that
+ * stops at 17:00 — that older arithmetic put the "17:00" label on the 18:00 rule, which
+ * is a one-hour lie on the only axis a timetable cannot afford to lie about.
+ */
+function ticks(): { label: string; top: number }[] {
+  const span = GRID_END - GRID_START;
+  const out: { label: string; top: number }[] = [];
+  for (let m = GRID_START; m <= GRID_END; m += 120) {
+    out.push({
+      label: `${String(Math.floor(m / 60)).padStart(2, "0")}:00`,
+      top: ((m - GRID_START) / span) * 100,
+    });
   }
-  return labels;
+  return out;
 }
 
 /**
@@ -27,36 +37,43 @@ function hourLabels(): string[] {
  * full-width page without a second layout. The column headers are their own row: putting
  * them inside each day column shifts every hour label by the header height, which is the
  * kind of 22-pixel lie a timetable cannot afford.
+ *
+ * `preview` draws an unclaimed section in place, dashed and muted. Pointing at a row in
+ * the catalogue is therefore a question — "where would this go?" — that the timetable
+ * answers before the student commits.
  */
 export function WeekGrid({
   sections,
+  preview = null,
+  previewClash = false,
   variant = "compact",
 }: {
   sections: Section[];
+  preview?: Section | null;
+  previewClash?: boolean;
   variant?: "compact" | "full";
 }) {
   const full = variant === "full";
-  const hours = hourLabels();
-  const gridHeight = full ? 480 : 168;
+  const marks = ticks();
+  const gridHeight = full ? 460 : 184;
+  const empty = sections.length === 0 && !preview;
 
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="text-[12px] font-medium uppercase tracking-wider text-muted">
-          Your week
-        </h2>
-        <span className="num text-[11px] text-muted">
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <h2 className="label">Your week</h2>
+        <span className="num text-[10px] text-muted">
           {sections.length} sec · {creditsOf(sections)} cr
         </span>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-line bg-surface">
+      <div className="overflow-hidden rounded-[4px] border border-line bg-surface">
         <div className="flex border-b border-line">
-          <div className="w-11 shrink-0 border-r border-line" aria-hidden />
+          <div className="w-10 shrink-0 border-r border-line" aria-hidden />
           {WEEK.map((day) => (
             <div
               key={day}
-              className="flex-1 border-r border-line py-1 text-center text-[10px] uppercase tracking-wider text-muted last:border-r-0"
+              className="flex-1 border-r border-line py-1 text-center text-[9px] uppercase tracking-[0.12em] text-muted last:border-r-0"
             >
               {day}
             </div>
@@ -66,27 +83,29 @@ export function WeekGrid({
         <div className="relative flex">
           {/* The empty grid is still the artefact: an outline of the week with nothing
               in it says "nothing registered" more precisely than a sentence does. */}
-          {sections.length === 0 && (
-            <p className="pointer-events-none absolute inset-y-0 left-11 right-0 z-10 grid place-items-center px-4 text-center text-[12px] text-muted">
-              Nothing registered yet — claim a section and it appears here.
+          {empty && (
+            <p className="pointer-events-none absolute inset-y-0 left-10 right-0 z-10 grid place-items-center px-3 text-center text-[11px] leading-relaxed text-muted">
+              Nothing registered yet.
+              <br />
+              Point at a section to see where it lands.
             </p>
           )}
 
           <div
-            className="relative w-11 shrink-0 border-r border-line"
+            className="relative w-10 shrink-0 border-r border-line"
             style={{ height: gridHeight }}
             aria-hidden
           >
-            {hours.map((label, i) => (
+            {marks.map(({ label, top }, index) => (
               <span
                 key={label}
-                className="num absolute right-1.5 text-[10px] text-muted"
+                className="num absolute right-1.5 text-[9px] text-muted"
                 style={{
-                  top: `${(i / (hours.length - 1)) * 100}%`,
+                  top: `${top}%`,
                   transform:
-                    i === 0
+                    index === 0
                       ? "translateY(2px)"
-                      : i === hours.length - 1
+                      : index === marks.length - 1
                         ? "translateY(calc(-100% - 2px))"
                         : "translateY(-50%)",
                 }}
@@ -96,14 +115,21 @@ export function WeekGrid({
             ))}
           </div>
 
-          {WEEK.map((day) => {
+          {WEEK.map((day, dayIndex) => {
             const blocks = sections
               .map((section) => ({
                 section,
                 geometry: blockGeometry(section.schedule),
                 columns: blockColumns(section.schedule),
               }))
-              .filter((b) => b.geometry && b.columns.includes(WEEK.indexOf(day)));
+              .filter((b) => b.geometry && b.columns.includes(dayIndex));
+
+            const ghost = preview
+              ? {
+                  geometry: blockGeometry(preview.schedule),
+                  columns: blockColumns(preview.schedule),
+                }
+              : null;
 
             return (
               <div
@@ -111,31 +137,50 @@ export function WeekGrid({
                 className="relative flex-1 border-r border-line last:border-r-0"
                 style={{ height: gridHeight }}
               >
-                {/* hour rules */}
-                {hours.map((label, i) => (
+                {marks.map(({ label, top }) => (
                   <span
                     key={label}
                     aria-hidden
-                    className="absolute inset-x-0 border-t border-line/60"
-                    style={{ top: `${(i / (hours.length - 1)) * 100}%` }}
+                    className="absolute inset-x-0 border-t border-line/45"
+                    style={{ top: `${top}%` }}
                   />
                 ))}
 
                 {blocks.map(({ section, geometry }) => (
                   <div
                     key={`${day}-${section.id}`}
-                    title={`${section.course.code} ${section.course.title} · ${scheduleLabel(section.schedule)}`}
-                    className="absolute inset-x-0.5 overflow-hidden rounded-sm border border-accent/40 bg-accent/10 px-1 py-0.5 text-[10px] leading-tight text-fg"
+                    title={`${section.course.code} ${section.course.title} · ${
+                      (section.schedule.days ?? []).join("/")
+                    } ${section.schedule.start ?? ""}–${section.schedule.end ?? ""} · ${
+                      section.schedule.room ?? ""
+                    }`}
+                    className="absolute inset-x-[2px] overflow-hidden rounded-[3px] border border-accent/30 bg-accent/15 px-1 py-0.5 text-[9px] leading-tight text-fg shadow-[inset_2px_0_0_0_var(--accent)]"
                     style={{ top: `${geometry!.top}%`, height: `${geometry!.height}%` }}
                   >
-                    <span className="num font-medium">{section.course.code}</span>
+                    <span className="num block truncate font-medium">{section.course.code}</span>
                     {full && (
-                      <span className="mt-0.5 block truncate text-[10px] text-muted">
+                      <span className="num mt-0.5 block truncate text-[9px] text-muted">
                         {section.schedule.room ?? section.instructor}
                       </span>
                     )}
                   </div>
                 ))}
+
+                {ghost?.geometry && ghost.columns.includes(dayIndex) && preview && (
+                  <div
+                    title={`${preview.course.code} · would meet here${
+                      previewClash ? " — clashes with a section you hold" : ""
+                    }`}
+                    className={`pointer-events-none absolute inset-x-[2px] overflow-hidden rounded-[3px] border border-dashed px-1 py-0.5 text-[9px] leading-tight ${
+                      previewClash
+                        ? "border-low/70 bg-low/10 text-low"
+                        : "border-accent/60 bg-accent/[0.06] text-accent/80"
+                    }`}
+                    style={{ top: `${ghost.geometry.top}%`, height: `${ghost.geometry.height}%` }}
+                  >
+                    <span className="num block truncate">{preview.course.code}</span>
+                  </div>
+                )}
               </div>
             );
           })}

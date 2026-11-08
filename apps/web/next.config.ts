@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   // Consume the compiled shared package (zod schemas, constants).
   transpilePackages: ["@seatlock/shared"],
+  // The floating "N" badge is a development affordance that sits on top of the product
+  // in every screenshot and demo. Errors still reach the console without it.
+  devIndicators: false,
   async rewrites() {
     return [
       {

@@ -6,6 +6,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "dev": "nest start --watch",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
@@ -20,6 +21,7 @@
     "test:invariants": "jest --config ./test/jest-e2e.json --runInBand test/invariants.e2e-spec.ts",
     "test:reconciler": "jest --config ./test/jest-e2e.json --runInBand test/reconciler.e2e-spec.ts",
     "chaos:1": "tsx src/scripts/chaos-1.ts",
+    "campaign": "tsx src/scripts/campaign.ts",
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {
@@ -42,7 +44,7 @@
     "prom-client": "^15.1.3",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.1",
-    "zod": "^4.6.7"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",

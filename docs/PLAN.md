@@ -4,7 +4,11 @@
 
 > P14 — Course Registration & Elective Allocation · Track J (Next.js + NestJS + MongoDB + Redis)
 > Solo · ~4 weeks · JavaScript/TypeScript
-> Status: **plan → implementation**
+> Status: **implementation → measurement** (2026-11-08). V0, V1, V1b and V2a/V2b are built; V0/V1/V1b
+> carry invariant evidence, V2a/V2b carry a capacity-1 correctness check. The reconciler and chaos #1
+> are done and the front-end is built. The open work is the campaign re-run, V2a-vs-V2b under a Redis
+> fault, chaos #2/#3, and the written report — see §10 Week 4 and the checklist in
+> [README.md](../README.md#what-is-left).
 
 > **This file is the authoritative plan.** It used to be the repo's `README.md`; the
 > GitHub-facing overview now lives at the repo root. Code comments and ADRs that say
@@ -85,21 +89,28 @@ They are listed as future work. Scope is the enemy.
 
 ### 2.1 Course Definition of Done (from the CES)
 
-- [ ] TypeScript on client and server
-- [ ] Next.js (App Router) + NestJS + MongoDB (replica set) + Redis
-- [ ] REST API documented with OpenAPI 3.1, versioned at `/api/v1`
-- [ ] Validation on every endpoint (Zod / class-validator)
-- [ ] JWT access + refresh, httpOnly cookies; RBAC enforced server-side
-- [ ] Tests: unit + integration; CI green
-- [ ] Dockerised; one-command local run; deployed URL
-- [ ] README + architecture diagram + ADRs
+- [x] TypeScript on client and server
+- [x] Next.js (App Router) + NestJS + MongoDB (replica set) + Redis
+- [ ] REST API documented with OpenAPI 3.1, versioned at `/api/v1`. _(versioned; no spec generated
+  yet — routes are the source of truth)_
+- [x] Validation on every endpoint (Zod) — including a `ZodExceptionFilter` so a bad body is a `400`,
+  not a `500` from a second, uncaught `ZodError` class
+- [x] JWT access + refresh, httpOnly cookies; RBAC enforced server-side
+- [ ] Tests: unit + integration; CI green. _(partial: API unit + e2e, version-agnostic invariant
+  suite, 16 Playwright tests; no CI workflow yet)_
+- [ ] Dockerised; one-command local run; deployed URL. _(partial: infra is compose, `pnpm dev` is the
+  one command; api/web run on the host, nothing deployed)_
+- [x] README + architecture diagram + ADRs
 
 ### 2.2 Personal Definition of Done
 
-- [ ] V0, V1, V1b, V2 implemented (at least V0, V1, V2; V1b if time)
-- [ ] Five invariants proven by tests (see §4.3)
-- [ ] k6 campaign run on a separate generator; results recorded
-- [ ] Two chaos tests pass
+- [x] V0, V1, V1b, V2 implemented (V2 is one implementation with a `SEAT_FAIL_MODE=open|closed`
+  knob, measured as V2a and V2b)
+- [x] Five invariants proven by tests (see §4.3). _(the file is strategy-parametrised and has
+  recorded green runs for V1/V1b; the V2 run is the same file, evidence not yet captured)_
+- [ ] k6 campaign run on a separate generator; results recorded. _(partial: campaign and harness
+  work; re-run on the current dataset still outstanding, and generator is the same host)_
+- [ ] Two chaos tests pass. _(partial: chaos #1 green — 3.2 s repair, zero oversell)_
 - [ ] Report with 3+ graphs and a bottleneck analysis
 - [ ] 5-minute demo video
 
@@ -486,7 +497,7 @@ defensible to a registrar. Keep it out of the critical path.
 - [x] Seed script: 10k students, 200 sections, 80/20 skew.
 - [x] **V0** naive registration.
 - [x] k6 harness + invariant tests.
-- [ ] Baseline metrics + architecture diagram + ADR-0001 (source of truth).
+- [x] Baseline metrics + architecture diagram + ADR-0001 (source of truth).
 
 **Gate:** V0 **oversells** at 100 VUs. Bug proven; baseline recorded.
 
@@ -517,23 +528,37 @@ evidence: [`docs/report/v1b-gate.md`](report/v1b-gate.md).
 
 ### Week 3 — Nov 16–22 · V2 + convergence
 
-- [ ] **V2** Redis Lua gate + compensation.
-- [ ] Reconciler + lock + metrics.
-- [ ] SSE live seat stream (Node runtime).
-- [ ] Chaos #1 (kill between claim and commit).
-- [ ] Benchmark V0 vs V1 vs V2.
-- [ ] *(Waiting room only if ahead.)*
+- [x] **V2** Redis Lua gate + compensation. One implementation, `SEAT_FAIL_MODE=open|closed` —
+  published as V2a (fail-open) and V2b (fail-closed).
+- [x] Reconciler + metrics. _(the lock in §6 was replaced: a quiet window plus a CAS on
+  `(seatsBooked, updatedAt)` for decrements, unconditional for increments — a lock held only by the
+  reconciler cannot see a claim's in-flight gap. See ADR-0003.)_
+- [ ] SSE live seat stream (Node runtime). _(not built: 5 s polling with an explicit "updated Ns
+  ago" is the shipped behaviour; the SSE path buys liveness at the cost of a long-lived connection
+  per student, which is the wrong trade for a page whose numbers are already stale by the time they
+  render)_
+- [x] Chaos #1 (kill between claim and commit).
+- [ ] Benchmark V0 vs V1 vs V2 — harness and measurement fixes done, campaign not re-run.
+- [ ] *(Waiting room only if ahead.)* — cut, per §11.
 
 **Gate:** 0 oversell at 1,000 concurrent; convergence < 10 s; admitted RPS > V1.
+
+> **Result so far (2026-11-06):** convergence **3.2–3.6 s** against a 10 s bound, zero oversell
+> before or after the repair, and both fail modes gated on a capacity-1 budget corrupted to 1000
+> (1 created, 49 conflicts). The 1,000-concurrent throughput gate and the V2a campaign are still
+> open. Evidence: [`docs/report/reconciler-and-chaos-1.md`](report/reconciler-and-chaos-1.md).
 
 ### Week 4 — Nov 23–29 · measure, write, ship
 
 - [x] **V1b** *(optional)* — pulled forward and done 2026-11-03; see Week 2 and ADR-0002.
 - [ ] Full campaign: 100 → 500 → 1,000 → 2,000 (not 5k on a laptop).
-- [ ] Chaos #2 (kill after commit, before response).
+- [ ] V2a vs V2b under a Redis outage — the difference between "sheds" and "guesses" is a fault
+  test, not a load run.
+- [ ] Chaos #2 (kill after commit, before response), chaos #3.
+- [ ] ADR-0004 — herd connection shaping (warm on a 2 ms stagger, release at one barrier).
 - [ ] Report: 3 versions, 3+ graphs, bottleneck analysis.
 - [ ] Deploy + 5-minute demo video.
-- [ ] README, OpenAPI, ADRs, CI green.
+- [ ] README, OpenAPI, ADRs, CI green. _(README updated 2026-11-08; OpenAPI and CI outstanding)_
 
 **Gate:** report + live URL + video.
 
@@ -563,13 +588,15 @@ Cut in this order if time slips:
 ## 12. Deliverables
 
 - [ ] Deployed URL (or Docker Compose + recorded demo if hosting is constrained)
-- [ ] Source with CI green
+- [ ] Source with CI green. _(source is here; no CI workflow yet)_
 - [ ] OpenAPI 3.1 spec at `/api/v1`
-- [ ] Tests: unit + integration + load + chaos
-- [ ] `docs/report/` — the write-up with graphs
-- [ ] `docs/adr/` — 3–5 decisions
+- [x] Tests: unit + integration + load + chaos. _(chaos #1 only; #2/#3 outstanding)_
+- [ ] `docs/report/` — the write-up with graphs. _(three gate reports, the reconciler/chaos report
+  and the evidence directory exist; the cross-version campaign report and its graphs do not)_
+- [x] `docs/adr/` — 3–5 decisions. _(0001 source of truth, 0002 transaction vs guard, 0003 repair
+  window; 0004 on herd shaping pending)_
 - [ ] 5-minute demo video
-- [ ] This README, adapted to the repo
+- [x] This README, adapted to the repo
 
 **Demo video outline (5 min):** problem 30 s · architecture 60 s · live demo 90 s · load graphs 90 s · chaos 60 s · lessons 30 s.
 

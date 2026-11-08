@@ -7,11 +7,14 @@ answer *"is there a seat left?"* tens of thousands of times in a few seconds, an
 answer *yes* twice for the same seat.
 
 This repo builds that claim path **four different ways** — naive, transactional, atomic-guard, and
-Redis-admission — and benchmarks each on the same workload, seed and hardware. Two are done. The
-interesting result is already clear: it is not that the correct version is correct, it is **what
-correctness costs**.
+Redis-admission — and benchmarks each on the same workload, seed and hardware. All four are
+implemented, and all four run through the same invariant suite. The interesting result is already
+clear: it is not that the correct version is correct, it is **what correctness costs**.
 
-> Status: Week 2 of 4. V0, V1 and V1b are implemented and measured; V2 and the reconciler are next.
+> Status: Week 3 of 4. V0, V1, V1b and V2 (fail-open and fail-closed) are implemented. V0/V1/V1b
+> have invariant evidence and a measured campaign; V2a/V2b have a capacity-1 correctness check and
+> no load campaign yet. The reconciler closes V1b's crash leak; chaos #1 measured the repair at
+> 3.2 s. See [What is left](#what-is-left).
 
 ---
 
@@ -82,6 +85,29 @@ It asserts, every time:
 The same file was red on V0 and green on V1 **without a single assertion being edited**. A gate you
 can make green by editing the test is not a gate.
 
+## The interface
+
+The front-end is not a form around a `POST`. It is the instrument a student uses while the clock
+runs, and it is built to make state legible rather than decorative:
+
+- **Catalogue grouped by course.** Five sections of `CS201` are one choice with five times, not five
+  unrelated rows. Each course band carries an aggregate seat meter; each section row carries its own.
+- **Seats are occupancy, not emptiness.** The meter fills as the section fills, and the number turns
+  amber then red on the same thresholds the claim path uses.
+- **Clash detection from real times.** `schedule.days` / `start` / `end` are turned into intervals;
+  a conflicting row is labelled with the course it collides with and its claim button is disabled.
+- **Preview before commit.** Hovering a row — or moving with `j` / `k` — draws that section, dashed,
+  on the week grid. Amber means it would clash. `Enter` claims the selected row; `/` focuses search.
+- **Claim per section, no cart.** A failed claim keeps its idempotency key and can be retried
+  without risking a second booking.
+- **Honest liveness.** Seat counts poll every 5 s and the toolbar says how old the data is; a
+  background tab does not poll at all, so the observer is not load on the system being measured.
+- **`/status` is admin-only.** Signed out → login. Signed in without the role → `404`, not a
+  "forbidden" page, so the surface is not confirmed to exist. The nav link is not rendered at all.
+
+16 Playwright tests cover the desk and phone layouts, including the status gate and the both-ways
+claim race.
+
 ## Architecture
 
 ```mermaid
@@ -104,16 +130,38 @@ Full component and sequence diagrams: [`docs/architecture.md`](docs/architecture
 | **V0** | read → check → write | "this oversells" | 367 registrations on 30 seats |
 | **V1** | multi-doc transaction, snapshot + majority | "correct, but contention-bound" | 0 oversell; p99 12.3 s on hot sections |
 | **V1b** | single-doc `$expr` guard + compensation | "faster, but leaks on crash" | 0 oversell; **p99 125 ms** on the fill where V1 took 13.5 s |
-| **V2** | Redis Lua `DECR`-with-floor + reconciler | "high throughput, eventually consistent" | *next* |
+| **V2** | Redis Lua `DECR`-with-floor + reconciler | "high throughput, eventually consistent" | implemented twice — fail-open and fail-closed; correctness gate green, load campaign pending |
+
+## What is left
+
+The engine is finished. What remains is evidence, and the two chaos cases that are not yet written.
+
+| | state |
+|---|---|
+| Strategy implementations | **done** — V0, V1, V1b, V2a, V2b |
+| Invariant suite | **green on V0 (red by design, as the control), V1, V1b**; strategy-parametrised, so V2 runs through the same file — recorded V2 run pending |
+| Reconciler (boot + 30 s sweep, quiet window + CAS) | **done** — repair measured at 3.2 s, bound 10 s ([report](docs/report/reconciler-and-chaos-1.md)) |
+| Chaos #1 — kill between guard and insert (V1b) | **done** — leaked seat reconciled, zero oversell |
+| Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 16 Playwright tests, desktop + mobile |
+| V0/V1/V1b/V2 campaign on the current dataset | **open** — the tables above predate the Mongo port fix and the new herd shaping |
+| V2a under load | **open** — only the capacity-1 correctness check exists |
+| V2a vs V2b | **open** — the difference is proved by a Redis-outage fault test, not by a load run |
+| Chaos #2 / #3 | **open** |
+| ADR-0004 — herd connection shaping | **open** — implemented in `load/k6/lib/burst.js`, not written up |
+| Campaign report with graphs, demo video, OpenAPI 3.1, CI, deployed URL | **open** |
+| Elective lottery (BullMQ) | **not started** — outside the four-version core |
+
+When the campaign is re-run, the results tables above are regenerated from one seed and this table
+loses its `open` rows.
 
 ## Repo layout
 
 ```
-apps/api          NestJS 10 · auth, catalogue, the seat-claim strategies, /metrics
-apps/web          Next.js 15 · scaffold only; the UI lands after V1b
+apps/api          NestJS 10 · auth, catalogue, four claim strategies, reconciler, /metrics, chaos flags
+apps/web          Next.js 15 · catalogue, week grid, section page, claim flow, admin-only /status
 packages/shared   zod contracts + types shared by both
 infra/            docker-compose: MongoDB replica set (rs0) + Redis 7
-load/k6           herd.js (exactly-one-winner / fill) · baseline.js (sustained load)
+load/k6           herd.js (exactly-one-winner / fill) · baseline.js (sustained load) · lib/burst.js
 scripts/          health.mjs — the infra spike gate
 docs/             PLAN.md (authoritative plan), architecture, ADRs, gate reports, evidence
 ```
@@ -127,18 +175,21 @@ pnpm install
 pnpm infra:up                        # MongoDB replica set + Redis
 pnpm health                          # asserts RS primary, a real transaction, and the Lua floor
 pnpm seed                            # 10k students, 41 courses, 201 sections — deterministic
-pnpm --filter @seatlock/api build
-cd apps/api && node dist/main.js     # http://localhost:3001/api/v1
+pnpm dev                             # web :3000 + api :3001, both watching
 ```
 
 `pnpm seed` prints the section ids you need for the race workloads (`race section` has capacity 1).
 
 The claim strategy is selected per deployment, so the *same* workload can be replayed against every
-version:
+version. `pnpm dev` runs the API as **V0** unless `SEAT_STRATEGY` says otherwise — the control arm
+is the default the invariant suite expects to fail:
 
 ```bash
-SEAT_STRATEGY=v1 node dist/main.js
+$env:SEAT_STRATEGY='v1'; pnpm dev     # PowerShell
+SEAT_STRATEGY=v1 pnpm dev             # bash
 ```
+
+A built process reads the same variable: `SEAT_STRATEGY=v1 node apps/api/dist/main.js`.
 
 ## Measuring
 
@@ -154,6 +205,17 @@ Runs write a summary JSON to `load/results/` and print the status mix. Every cam
 a fresh `pnpm seed` — the catalogue saturates in seconds, and comparing against a run that already
 consumed the seats is meaningless.
 
+The whole matrix (V0 → V2b × full/scarce/burst) has one entry point:
+
+```bash
+pnpm --filter @seatlock/api campaign     # mints tokens, seeds, runs each arm, reads Mongo back
+```
+
+Every number is scraped **after** the run: `serverStatus.transactions` for commit/abort counts,
+`cmdstat_*` deltas for Redis, and an aggregation over `registrations` for oversell. A run that
+cannot satisfy its own contract — wrong strategy, a shed rate above the cap, a missing token — is
+printed as `INVALID` rather than averaged in.
+
 ## Docs
 
 | | |
@@ -163,6 +225,7 @@ consumed the seats is meaningless.
 | [`docs/report/v0-gate.md`](docs/report/v0-gate.md) | the oversell, quantified, plus the baseline |
 | [`docs/report/v1-gate.md`](docs/report/v1-gate.md) | zero oversell and the price of it |
 | [`docs/report/v1b-gate.md`](docs/report/v1b-gate.md) | the same guarantee without the transaction |
+| [`docs/report/reconciler-and-chaos-1.md`](docs/report/reconciler-and-chaos-1.md) | the crash leak, and the repair that closes it |
 | [`docs/report/evidence/`](docs/report/evidence/) | raw k6 summaries and failing-test captures |
 | [`docs/adr/`](docs/adr/) | architecture decision records |
 
@@ -172,7 +235,7 @@ validity — single host, synthetic data, one MongoDB node — are written down 
 ## Stack
 
 Next.js 15 · NestJS 10 · MongoDB 7 (single-node replica set: transactions need it) · Redis 7 ·
-k6 · pnpm workspace · TypeScript · BullMQ for the elective-allocation jobs (Week 3)
+k6 · pnpm workspace · TypeScript · BullMQ for the elective lottery (*planned, not built*)
 
 ## License
 

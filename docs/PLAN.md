@@ -4,10 +4,10 @@
 
 > P14 — Course Registration & Elective Allocation · Track J (Next.js + NestJS + MongoDB + Redis)
 > Solo · ~4 weeks · JavaScript/TypeScript
-> Status: **implementation → measurement** (2026-11-08). V0, V1, V1b and V2a/V2b are built; V0/V1/V1b
-> carry invariant evidence, V2a/V2b carry a capacity-1 correctness check. The reconciler and chaos #1
-> are done and the front-end is built. The open work is the campaign re-run, V2a-vs-V2b under a Redis
-> fault, chaos #2/#3, and the written report — see §10 Week 4 and the checklist in
+> Status: **implementation → measurement** (2026-11-09). V0, V1, V1b and V2a/V2b are built and green
+> on the invariant suite, V2 in both fail modes. The reconciler and chaos #1 are done and the
+> front-end is built. The open work is the campaign re-run, V2a-vs-V2b under a Redis fault, chaos
+> #2/#3, and the written report — see §10 Week 4 and the checklist in
 > [README.md](../README.md#what-is-left).
 
 > **This file is the authoritative plan.** It used to be the repo's `README.md`; the
@@ -106,8 +106,8 @@ They are listed as future work. Scope is the enemy.
 
 - [x] V0, V1, V1b, V2 implemented (V2 is one implementation with a `SEAT_FAIL_MODE=open|closed`
   knob, measured as V2a and V2b)
-- [x] Five invariants proven by tests (see §4.3). _(the file is strategy-parametrised and has
-  recorded green runs for V1/V1b; the V2 run is the same file, evidence not yet captured)_
+- [x] Five invariants proven by tests (see §4.3). _(strategy-parametrised, with recorded green runs
+  for V1, V1b, V2a and V2b)_
 - [ ] k6 campaign run on a separate generator; results recorded. _(partial: campaign and harness
   work; re-run on the current dataset still outstanding, and generator is the same host)_
 - [ ] Two chaos tests pass. _(partial: chaos #1 green — 3.2 s repair, zero oversell)_
@@ -543,10 +543,12 @@ evidence: [`docs/report/v1b-gate.md`](report/v1b-gate.md).
 
 **Gate:** 0 oversell at 1,000 concurrent; convergence < 10 s; admitted RPS > V1.
 
-> **Result so far (2026-11-06):** convergence **3.2–3.6 s** against a 10 s bound, zero oversell
+> **Result so far (2026-11-09):** convergence **3.2–3.6 s** against a 10 s bound, zero oversell
 > before or after the repair, and both fail modes gated on a capacity-1 budget corrupted to 1000
-> (1 created, 49 conflicts). The 1,000-concurrent throughput gate and the V2a campaign are still
-> open. Evidence: [`docs/report/reconciler-and-chaos-1.md`](report/reconciler-and-chaos-1.md).
+> (1 created, 49 conflicts). Both fail modes also pass the invariant suite — exactly-one-winner,
+> fill, idempotency, read-back: [`v2-open`](report/evidence/v2-open-invariants.txt),
+> [`v2-closed`](report/evidence/v2-closed-invariants.txt). The 1,000-concurrent throughput gate and
+> the V2a campaign are still open.
 
 ### Week 4 — Nov 23–29 · measure, write, ship
 
@@ -555,7 +557,8 @@ evidence: [`docs/report/v1b-gate.md`](report/v1b-gate.md).
 - [ ] V2a vs V2b under a Redis outage — the difference between "sheds" and "guesses" is a fault
   test, not a load run.
 - [ ] Chaos #2 (kill after commit, before response), chaos #3.
-- [ ] ADR-0004 — herd connection shaping (warm on a 2 ms stagger, release at one barrier).
+- [x] ADR-0004 — herd connection shaping (warm on a 2 ms stagger, release at one barrier):
+  [`docs/adr/0004-measuring-the-herd.md`](adr/0004-measuring-the-herd.md).
 - [ ] Report: 3 versions, 3+ graphs, bottleneck analysis.
 - [ ] Deploy + 5-minute demo video.
 - [ ] README, OpenAPI, ADRs, CI green. _(README updated 2026-11-08; OpenAPI and CI outstanding)_

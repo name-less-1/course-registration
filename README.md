@@ -11,10 +11,10 @@ Redis-admission — and benchmarks each on the same workload, seed and hardware.
 implemented, and all four run through the same invariant suite. The interesting result is already
 clear: it is not that the correct version is correct, it is **what correctness costs**.
 
-> Status: Week 3 of 4. V0, V1, V1b and V2 (fail-open and fail-closed) are implemented. V0/V1/V1b
-> have invariant evidence and a measured campaign; V2a/V2b have a capacity-1 correctness check and
-> no load campaign yet. The reconciler closes V1b's crash leak; chaos #1 measured the repair at
-> 3.2 s. See [What is left](#what-is-left).
+> Status: Week 3 of 4. V0, V1, V1b and V2 (fail-open and fail-closed) are implemented and green on
+> the invariant suite. V0/V1/V1b also carry a measured campaign; V2a/V2b have no load campaign yet.
+> The reconciler closes V1b's crash leak; chaos #1 measured the repair at 3.2 s. See
+> [What is left](#what-is-left).
 
 ---
 
@@ -139,7 +139,7 @@ The engine is finished. What remains is evidence, and the two chaos cases that a
 | | state |
 |---|---|
 | Strategy implementations | **done** — V0, V1, V1b, V2a, V2b |
-| Invariant suite | **green on V0 (red by design, as the control), V1, V1b**; strategy-parametrised, so V2 runs through the same file — recorded V2 run pending |
+| Invariant suite | **green on V0 (red by design, as the control), V1, V1b, V2a and V2b** — same file, no assertion edited ([evidence](docs/report/evidence/)) |
 | Reconciler (boot + 30 s sweep, quiet window + CAS) | **done** — repair measured at 3.2 s, bound 10 s ([report](docs/report/reconciler-and-chaos-1.md)) |
 | Chaos #1 — kill between guard and insert (V1b) | **done** — leaked seat reconciled, zero oversell |
 | Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 16 Playwright tests, desktop + mobile |
@@ -147,7 +147,7 @@ The engine is finished. What remains is evidence, and the two chaos cases that a
 | V2a under load | **open** — only the capacity-1 correctness check exists |
 | V2a vs V2b | **open** — the difference is proved by a Redis-outage fault test, not by a load run |
 | Chaos #2 / #3 | **open** |
-| ADR-0004 — herd connection shaping | **open** — implemented in `load/k6/lib/burst.js`, not written up |
+| ADR-0004 — herd connection shaping | **done** — [written up](docs/adr/0004-measuring-the-herd.md) |
 | Campaign report with graphs, demo video, OpenAPI 3.1, CI, deployed URL | **open** |
 | Elective lottery (BullMQ) | **not started** — outside the four-version core |
 

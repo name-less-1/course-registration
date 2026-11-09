@@ -1,0 +1,73 @@
+﻿pnpm.exe : $ pnpm --filter @seatlock/api test:invariants
+At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ pnpm --filter...test:invariants:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+$ jest --config ./test/jest-e2e.json --runInBand test/invariants.e2e-spec.ts
+  console.log
+    exactly-one-winner {
+      capacity: 1,
+      students: 300,
+      created: 1,
+      conflict: 299,
+      other: 0,
+      retries: 78,
+      active: 1,
+      seatsBooked: 1,
+      oversell: 0
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:210:13)
+
+  console.log
+    fill {
+      capacity: 50,
+      students: 300,
+      created: 50,
+      conflict: 250,
+      other: 0,
+      retries: 0,
+      active: 50,
+      seatsBooked: 50,
+      oversell: 0
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:220:13)
+
+  console.log
+    idempotency {
+      requests: 50,
+      created: 50,
+      conflict: 0,
+      other: 0,
+      retries: 0,
+      rows: 1,
+      seatsBooked: 1
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:253:13)
+
+  console.log
+    read-back {
+      status: 200,
+      rows: 1,
+      sectionId: '6af1664635f5150cfbecbc8d',
+      statuses: [ 'active' ]
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:293:13)
+
+PASS test/invariants.e2e-spec.ts (7.57 s)
+  invariants (v2)
+    ΓêÜ exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success (696 ms)
+    ΓêÜ fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell (727 ms)
+    ΓêÜ idempotency: one key fired 50x ΓåÆ one row, one seat, same answer (245 ms)
+    ΓêÜ read-back: GET /registrations/mine shows the claim, scoped to that student (43 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        7.934 s, estimated 13 s
+Ran all test suites matching /test\\invariants.e2e-spec.ts/i.

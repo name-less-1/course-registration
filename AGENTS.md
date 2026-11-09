@@ -15,5 +15,5 @@ measured as V2a/V2b) are implemented — see `docs/report/`. The reconciler clos
 (boot + 30 s sweep, quiet window + CAS on decrements — ADR-0003) and chaos #1 measured the repair at
 3.2 s. The web app (catalogue, week grid, claim flow, admin-only `/status`) is built and covered by
 16 Playwright tests. Next: the V0/V1/V1b/V2 campaign on the current dataset, the Redis-outage fault
-test that separates V2a from V2b, chaos #2/#3, ADR-0004, and the report. The invariant suite
+test that separates V2a from V2b, chaos #2/#3, and the report. The invariant suite
 (`pnpm test:invariants`) is the gate for every version; it must never be edited to pass.

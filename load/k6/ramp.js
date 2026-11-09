@@ -13,7 +13,7 @@
  */
 import http from "k6/http";
 import { spreadBearer } from "./lib/session.js";
-import { claim, pick } from "./lib/workload.js";
+import { claim, pick, sectionPools } from "./lib/workload.js";
 import { summarise } from "./lib/report.js";
 
 const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:3001";
@@ -51,7 +51,7 @@ export const options = {
 export function setup() {
   const hot = http.get(`${BASE_URL}/api/v1/sections/hot`).json();
   const all = http.get(`${BASE_URL}/api/v1/sections`).json();
-  return { hot: hot.map((s) => s.id), all: all.map((s) => s.id) };
+  return sectionPools(hot, all);
 }
 
 export default function (data) {

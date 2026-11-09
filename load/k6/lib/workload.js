@@ -47,6 +47,24 @@ export function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+/**
+ * The catalogue answers in two shapes: `/sections` returns sections with an `id` field and
+ * `/sections/hot` returns bare id strings. Reading the hot list as objects gives
+ * `undefined` for every entry, which serialises to a body with no `sectionId` at all — a
+ * 400 on every request that used it.
+ *
+ * That is not a hypothetical: it made 74% of the first ramp and soak runs 400s, so those
+ * runs measured the request validator and would have been reported as a strategy result.
+ * Normalising in one place is the fix for the class of bug, not for the two call sites.
+ */
+function idOf(entry) {
+  return typeof entry === "string" ? entry : String(entry.id ?? entry);
+}
+
+export function sectionPools(hot, all) {
+  return { hot: hot.map(idOf), all: all.map(idOf) };
+}
+
 export function claim({ baseUrl, sectionId, bearer, key, tag }) {
   const res = http.post(
     `${baseUrl}/api/v1/registrations`,

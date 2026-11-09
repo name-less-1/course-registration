@@ -14,7 +14,7 @@
  */
 import http from "k6/http";
 import { spreadBearer } from "./lib/session.js";
-import { claim, pick, counts } from "./lib/workload.js";
+import { claim, pick, counts, sectionPools } from "./lib/workload.js";
 import { summarise } from "./lib/report.js";
 
 const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:3001";
@@ -45,17 +45,11 @@ export const options = {
 };
 
 export function setup() {
-  // `/sections/hot` is a list of ids and `/sections` is a list of sections with an `id`
-  // field — they are different shapes on purpose (the hot endpoint exists only to give the
-  // skew something cheap to hit). Reading both as objects is what turned 80% of the first
-  // baseline run into 500s: `s.id` on a string is undefined, and the API was handed
-  // `sectionId: null`.
+  // The two catalogue endpoints answer in different shapes; `sectionPools` normalises both
+  // and carries the story of what happens when they are read as one shape.
   const hot = http.get(`${BASE_URL}/api/v1/sections/hot`).json();
   const all = http.get(`${BASE_URL}/api/v1/sections`).json();
-  return {
-    hot: hot.map((s) => (typeof s === "string" ? s : s.id)),
-    all: all.map((s) => s.id),
-  };
+  return sectionPools(hot, all);
 }
 
 export default function (data) {

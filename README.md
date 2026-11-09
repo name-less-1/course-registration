@@ -201,9 +201,11 @@ SECTION_ID=<id> STUDENTS=500 k6 run load/k6/herd.js
 VUS=100 DURATION=3m k6 run load/k6/baseline.js
 ```
 
-Runs write a summary JSON to `load/results/` and print the status mix. Every campaign run starts from
-a fresh `pnpm seed` — the catalogue saturates in seconds, and comparing against a run that already
-consumed the seats is meaningless.
+Runs write a summary JSON to `load/results/` and print the status mix. `pnpm seed` is one-time
+catalogue setup — students, terms, 201 sections — and does **not** run between arms. The campaign
+resets instead: registrations deleted, `seatsBooked` zeroed, the gate's Redis keys dropped, and only
+while the API is stopped. That gives every arm identical seat state without re-hashing ten thousand
+passwords, and without a reset endpoint in a running system.
 
 The whole matrix (V0 → V2b × full/scarce/burst) has one entry point:
 

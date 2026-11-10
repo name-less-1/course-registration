@@ -73,6 +73,28 @@ export class MetricsService {
   });
 
   /**
+   * Claims this process is executing right now. A gauge, because the number that matters
+   * is the current one; it is also the reading that explains a `skipped_total{reason="busy"}`.
+   */
+  readonly claimsInFlight = new Gauge({
+    name: "seat_claims_in_flight",
+    help: "Claims currently executing in this process",
+    registers: [this.registry],
+  });
+
+  /**
+   * Repairs a pass declined to make, by reason. Not drift: nothing was wrong with section
+   * or counter, the pass simply could not prove that yet. Counted so a sweep that
+   * declines is visible as a decision rather than as silence.
+   */
+  readonly reconcileSkipped = new Counter({
+    name: "reconcile_skipped_total",
+    help: "Sections a reconcile pass left alone, by reason",
+    labelNames: ["reason"] as const,
+    registers: [this.registry],
+  });
+
+  /**
    * Not in PLAN §16 C, and the one metric that makes the other three trustworthy: a
    * drift of zero is only good news if passes are actually running.
    */
@@ -108,6 +130,8 @@ export class MetricsService {
     this.reconcileDrift.set({ store: "redis" }, report.redisDrift);
     this.reconcileRepairs.inc({ store: "mongo" }, report.repairedSections);
     this.reconcileRepairs.inc({ store: "redis" }, report.redisWrites);
+    this.reconcileSkipped.inc({ reason: "busy" }, report.skippedBusy);
+    this.reconcileSkipped.inc({ reason: "leased" }, report.skippedLeased);
   }
 
   /** A pass that threw. Counted so "no drift" can never mean "no passes". */

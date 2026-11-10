@@ -14,6 +14,7 @@ import type Redis from "ioredis";
 import { SeatStrategy } from "@seatlock/shared";
 import { REDIS } from "../infra/redis.module";
 import { MetricsService } from "../infra/metrics.module";
+import { InFlightClaims } from "../infra/in-flight-claims";
 import { Section, SectionDocument } from "../sections/section.schema";
 import {
   Registration,
@@ -54,6 +55,12 @@ type Outcome =
 interface RepairResult {
   kind: Outcome;
   budgetWritten: boolean;
+  /**
+   * The pass decided it could not judge this section (a claim in flight, another instance's
+   * lease, or the section vanished). Nothing was wrong with it; it was simply not provable
+   * yet, so it is excluded from the drift figures.
+   */
+  declined: boolean;
 }
 
 /**
@@ -76,12 +83,26 @@ interface RepairResult {
  *
  *   sweep  Every RECONCILE_INTERVAL_MS. A claim that has incremented the counter but not
  *          yet inserted its row is indistinguishable from a leak by reading the two
- *          collections: the only difference is *time*. So a sweep will not lower a
- *          counter on a section a claim touched inside RECONCILE_QUIESCENCE_MS, and it
- *          writes with a compare-and-set on `(seatsBooked, updatedAt)` so a claim that
- *          lands between the read and the write aborts the repair instead of being
- *          clobbered. Lowering a counter under a live claim is the one direction that
- *          could oversell; raising it never can, so raising is unconditional.
+ *          collections, so a sweep only lowers a counter when it can prove the section has
+ *          stopped moving. Three guards, strongest first:
+ *
+ *            1. A section that has not been still since this pass took its count is busy:
+ *               either a claim is running on it now, or one finished after the count was
+ *               taken, in which case its row may have landed after the read. The gauge and
+ *               completion counter in `InFlightClaims` are the exact form of the fact the
+ *               other two guards approximate.
+ *            2. A section a claim touched inside RECONCILE_QUIESCENCE_MS is busy. This is a
+ *               time proxy for (1) that also covers another instance, but only while
+ *               latency stays below the window: on the ramp profile p99 reached 7.4 s
+ *               against a 5 s window, sweeps drove the counter *below* the row count
+ *               (net -447 over 30 sections in the controlled arm) and V1b/V2a oversold 71
+ *               and 29 seats (ADR-0003 amendment). A proxy that latency invalidates is not
+ *               a guard, so it is now the second line rather than the only one.
+ *            3. The write is a compare-and-set on `(seatsBooked, updatedAt)`, so a claim
+ *               that lands between the read and the write aborts the repair.
+ *
+ *          Lowering a counter under a live claim is the one direction that could oversell;
+ *          raising it never can, so raising is unconditional.
  *
  * The lease is per section (`SET NX PX`), released with a compare-and-delete so a pass
  * that overran its TTL cannot delete the next pass's lease.
@@ -111,6 +132,7 @@ export class ReconcilerService
     private readonly registrations: Model<RegistrationDocument>,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly metrics: MetricsService,
+    private readonly inFlight: InFlightClaims,
     config: ConfigService,
   ) {
     this.intervalMs = config.getOrThrow<number>("RECONCILE_INTERVAL_MS");
@@ -190,6 +212,10 @@ export class ReconcilerService
 
   private async reconcile(mode: ReconcileMode): Promise<ReconcileReport> {
     const startedAt = new Date();
+    // Taken *before* the count, on purpose: a claim that finishes while the aggregation is
+    // running lands its row after the count was snapshotted, so its section is not settled
+    // even though nothing is in flight by the time the pass reaches it.
+    const settledAt = this.inFlight.completionsBySection();
     const activeBySection = await this.activeBySection();
     const sections = await this.sections
       .find({}, { capacity: 1, seatsBooked: 1, updatedAt: 1 })
@@ -234,13 +260,16 @@ export class ReconcilerService
         seed: gateInUse && mode === "boot" && budget === null,
       };
 
-      if (plan.counter) report.seatsBookedDrift += Math.abs(truth - counter);
+      // Drift this pass believes it saw, counted only if it was allowed to act on it.
+      let counterDrift = 0;
+      let budgetDrift = 0;
+      if (plan.counter) counterDrift = Math.abs(truth - counter);
       if (plan.budget && budget !== null && budget !== undefined) {
-        report.redisDrift += Math.abs(expectedBudget - budget);
+        budgetDrift = Math.abs(expectedBudget - budget);
       }
       if (!plan.counter && !plan.budget && !plan.seed) continue;
 
-      const outcome = await this.repair(section, truth, plan, mode);
+      const outcome = await this.repair(section, truth, plan, mode, settledAt);
       if (outcome.budgetWritten) report.redisWrites += 1;
       switch (outcome.kind) {
         case "repaired":
@@ -255,6 +284,13 @@ export class ReconcilerService
         default:
           break;
       }
+
+      // Drift is only counted for a section the pass could actually judge. A counter that
+      // is high because a claim is still inserting is not drift, and reporting it as drift
+      // would make the number that proves health the loudest thing in a healthy system.
+      if (outcome.declined) continue;
+      report.seatsBookedDrift += counterDrift;
+      report.redisDrift += budgetDrift;
     }
 
     report.durationMs = Date.now() - startedAt.getTime();
@@ -276,18 +312,31 @@ export class ReconcilerService
   }
 
   /**
-   * Rewrite one section. Anything that could lower the counter needs a quiet section and
-   * a compare-and-set; anything that raises it is safe and goes in unguarded.
+   * Rewrite one section. Anything that could lower the counter needs a section that has been
+   * still since the count was taken - nothing in flight, nothing finished since - plus the
+   * quiet window and a compare-and-set. Anything that raises it is safe and goes in
+   * unguarded.
    */
   private async repair(
     section: SectionSnapshot,
     truth: number,
     plan: Plan,
     mode: ReconcileMode,
+    settledAt: Map<string, number>,
   ): Promise<RepairResult> {
     const id = String(section._id);
+
+    // Everything below writes a value derived from `truth`, and `truth` is only the whole
+    // truth once the section has been still since the count. Cheapest of the guards, and
+    // the only exact one.
+    if (mode === "sweep" && !this.inFlight.settledSince(id, settledAt)) {
+      return { kind: "busy", budgetWritten: false, declined: true };
+    }
+
     const lease = await this.acquire(id);
-    if (lease === "held") return { kind: "leased", budgetWritten: false };
+    if (lease === "held") {
+      return { kind: "leased", budgetWritten: false, declined: true };
+    }
 
     try {
       // Re-read under the lease: the CAS below must compare against the document as it
@@ -295,18 +344,27 @@ export class ReconcilerService
       const current = await this.sections
         .findById(section._id, { capacity: 1, seatsBooked: 1, updatedAt: 1 })
         .lean<SectionSnapshot>();
-      if (!current) return { kind: "gone", budgetWritten: false };
+      if (!current) return { kind: "gone", budgetWritten: false, declined: true };
 
       const observed = current.seatsBooked ?? 0;
       let repaired = false;
 
       if (observed !== truth) {
         const raising = truth > observed;
-        if (!raising && mode === "sweep" && !this.quiet(current.updatedAt)) {
-          // A claim incremented this counter within the quiet window and may not have
-          // inserted its row yet. Reclaiming it here is exactly the oversell direction,
-          // so this pass leaves it alone: it is not drift until the window has passed.
-          return { kind: "busy", budgetWritten: false };
+        if (!raising && mode === "sweep") {
+          // Checked as late as it can be: `enter()` runs before the claim's first write,
+          // so a claim admitted after this pass took its count is visible here, and one
+          // admitted after this line cannot have its increment erased - the claim's own
+          // write moves `updatedAt`, which the CAS below compares against.
+          if (!this.inFlight.settledSince(id, settledAt)) {
+            return { kind: "busy", budgetWritten: false, declined: true };
+          }
+          if (!this.quiet(current.updatedAt)) {
+            // A claim touched this counter within the quiet window and may not have
+            // inserted its row yet - in this process or, where the gauge cannot see, in
+            // another one. Reclaiming it here is exactly the oversell direction.
+            return { kind: "busy", budgetWritten: false, declined: true };
+          }
         }
 
         const write = await this.sections.updateOne(
@@ -323,7 +381,7 @@ export class ReconcilerService
           // A claim moved the counter between the read and the write. Nothing is wrong:
           // the counter still counts everything it was asked to, and the next pass sees
           // the section at rest.
-          return { kind: "busy", budgetWritten: false };
+          return { kind: "busy", budgetWritten: false, declined: true };
         }
 
         repaired = true;
@@ -333,12 +391,28 @@ export class ReconcilerService
       }
 
       const needBudget = repaired || plan.budget || plan.seed;
+      // The budget is `capacity - truth`, so a count taken while a claim is in flight is an
+      // over-estimate of what is left. Writing it would hand the gate back a seat it has
+      // already given out, which is the same oversell in the other store.
+      if (needBudget && mode === "sweep" && !this.inFlight.settledSince(id, settledAt)) {
+        return {
+          kind: repaired ? "repaired" : "busy",
+          budgetWritten: false,
+          declined: !repaired,
+        };
+      }
       const budgetWritten = needBudget
         ? await this.writeBudget(current, truth)
         : false;
 
-      if (repaired) return { kind: "repaired", budgetWritten };
-      return { kind: budgetWritten ? "budget" : "unchanged", budgetWritten };
+      if (repaired) {
+        return { kind: "repaired", budgetWritten, declined: false };
+      }
+      return {
+        kind: budgetWritten ? "budget" : "unchanged",
+        budgetWritten,
+        declined: false,
+      };
     } finally {
       if (lease !== "unavailable") await this.release(id, lease);
     }

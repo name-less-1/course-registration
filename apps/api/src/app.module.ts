@@ -4,6 +4,7 @@ import { MongooseModule } from "@nestjs/mongoose";
 import { validateEnv } from "./config/env";
 import { RedisModule } from "./infra/redis.module";
 import { MetricsModule } from "./infra/metrics.module";
+import { InFlightModule } from "./infra/in-flight.module";
 import { HealthController } from "./health/health.controller";
 import { AuthModule } from "./auth/auth.module";
 import { CoursesModule } from "./courses/courses.module";
@@ -28,6 +29,7 @@ import { ReconcilerModule } from "./reconciler/reconciler.module";
     }),
     RedisModule,
     MetricsModule,
+    InFlightModule,
     AuthModule,
     CoursesModule,
     SectionsModule,

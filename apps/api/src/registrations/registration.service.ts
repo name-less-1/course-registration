@@ -17,6 +17,7 @@ import { Section, SectionDocument } from "../sections/section.schema";
 import { SeatGateService } from "./seat-gate.service";
 import { MetricsService } from "../infra/metrics.module";
 import { ChaosService } from "../infra/chaos";
+import { InFlightClaims } from "../infra/in-flight-claims";
 
 /** The 409 message used by every version, so the V2 gate can tell "full" from "duplicate". */
 const SECTION_FULL = "section is full";
@@ -47,11 +48,36 @@ export class RegistrationService {
     private readonly metrics: MetricsService,
     private readonly gate: SeatGateService,
     private readonly chaos: ChaosService,
+    private readonly inFlight: InFlightClaims,
   ) {
     this.strategy = config.getOrThrow<SeatStrategy>("SEAT_STRATEGY");
   }
 
+  /**
+   * One claim, from the caller's point of view.
+   *
+   * The gauge brackets the whole decision - every strategy, and V2's gate call included -
+   * because the reconciler's question is "has this section finished moving?", not "is
+   * Mongo busy?". A claim that has taken a V2 budget unit and not yet inserted its row is
+   * just as invisible to a count as one that has only run the V1b guard, so both are
+   * recorded the same way, from before the first write to after the row is committed.
+   */
   async claim(
+    studentId: string,
+    sectionId: string,
+    idempotencyKey?: string,
+  ): Promise<ClaimResult> {
+    this.inFlight.enter(sectionId);
+    try {
+      return await this.dispatch(studentId, sectionId, idempotencyKey);
+    } finally {
+      // A gauge entry that outlives its claim would make the section unrepairable for the
+      // rest of the process's life, so this is a `finally` and not a success path.
+      this.inFlight.exit(sectionId);
+    }
+  }
+
+  private async dispatch(
     studentId: string,
     sectionId: string,
     idempotencyKey?: string,

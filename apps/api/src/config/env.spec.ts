@@ -22,6 +22,12 @@ describe("validateEnv", () => {
     );
   });
 
+  it("keeps the after-commit chaos point off unless it is armed with 1", () => {
+    expect(validateEnv({}).FAIL_AFTER_COMMIT).toBe(false);
+    expect(validateEnv({ FAIL_AFTER_COMMIT: "1" }).FAIL_AFTER_COMMIT).toBe(true);
+    expect(validateEnv({ FAIL_AFTER_COMMIT: "true" }).FAIL_AFTER_COMMIT).toBe(false);
+  });
+
   it("coerces numeric strings from the shell", () => {
     expect(validateEnv({ PORT: "4000" }).PORT).toBe(4000);
   });

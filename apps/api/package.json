@@ -21,6 +21,7 @@
     "test:invariants": "jest --config ./test/jest-e2e.json --runInBand test/invariants.e2e-spec.ts",
     "test:reconciler": "jest --config ./test/jest-e2e.json --runInBand test/reconciler.e2e-spec.ts",
     "chaos:1": "tsx src/scripts/chaos-1.ts",
+    "chaos:2": "tsx src/scripts/chaos-2.ts",
     "campaign": "tsx src/scripts/campaign.ts",
     "seed": "tsx src/scripts/seed.ts"
   },

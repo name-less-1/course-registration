@@ -298,6 +298,10 @@ export class RegistrationService {
       });
 
       this.metrics.count("created");
+      // PLAN §8, chaos #2: the row is committed and the client will never hear about it.
+      // Nothing is lost and nothing leaks - the test is that a retry carrying the same
+      // idempotency key answers with this row instead of booking a second seat.
+      this.chaos.maybeDie("after-commit");
       return {
         registrationId: registration.id,
         sectionId,

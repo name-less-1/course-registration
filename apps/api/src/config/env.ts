@@ -39,6 +39,15 @@ const envSchema = z.object({
     .string()
     .default("0")
     .transform((v) => v === "1"),
+  /**
+   * Chaos flag (PLAN §8, chaos #2): kill after the registration row is committed and before
+   * the response is written. Nothing leaks — the point is that exactly-once survives a client
+   * that never learned it won.
+   */
+  FAIL_AFTER_COMMIT: z
+    .string()
+    .default("0")
+    .transform((v) => v === "1"),
 
   RECONCILE_INTERVAL_MS: z.coerce.number().default(30_000),
   /**

@@ -14,7 +14,7 @@ import { ConfigService } from "@nestjs/config";
  * the validated env schema so a typo (`FAIL_AFTER_GUARD=true`) is a startup error rather
  * than a silently disabled test.
  */
-export type ChaosPoint = "after-redis-decr" | "after-guard";
+export type ChaosPoint = "after-redis-decr" | "after-guard" | "after-commit";
 
 @Injectable()
 export class ChaosService {
@@ -29,6 +29,10 @@ export class ChaosService {
       // V1b: the atomic guard has incremented `seatsBooked` and the row does not exist.
       // This is ADR-0002's accepted leak; only the reconciler can close it.
       "after-guard": config.getOrThrow<boolean>("FAIL_AFTER_GUARD"),
+      // Chaos #2: the row exists and the response does not. This is not a leak — it is the
+      // client's uncertainty. The test is that a retry with the same idempotency key finds
+      // the row instead of booking a second seat.
+      "after-commit": config.getOrThrow<boolean>("FAIL_AFTER_COMMIT"),
     };
   }
 

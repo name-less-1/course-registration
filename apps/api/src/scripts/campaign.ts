@@ -367,6 +367,41 @@ function metricDelta(
   return (after.get(name) ?? 0) - (before.get(name) ?? 0);
 }
 
+/**
+ * k6 gives up at its own timeout; the server does not. Reading the truth back while claims
+ * are still executing straddles commits — the counters are read first, the rows second — and
+ * produces drift that is a property of read ordering rather than of the system. `v1/ramp`
+ * showed `net -8` with zero repairs, which no transactional write can produce and a
+ * half-read back-end can: 946 rows landed after the client stopped listening.
+ *
+ * So the read waits until nothing is executing and the attempt counter has stopped moving
+ * (or for the bound, which is recorded rather than hidden). It costs seconds and removes a
+ * whole class of false findings.
+ */
+async function waitForQuiescence(timeoutMs = 90_000): Promise<number> {
+  const startedAt = Date.now();
+  const attemptTotal = (metrics: Map<string, number>) =>
+    (metrics.get('registration_attempts_total{result="created"}') ?? 0) +
+    (metrics.get('registration_attempts_total{result="conflict"}') ?? 0) +
+    (metrics.get('registration_attempts_total{result="error"}') ?? 0) +
+    (metrics.get('registration_attempts_total{result="shed"}') ?? 0);
+
+  // Two conditions, because one is not enough: the gauge empties between requests while
+  // requests are still queued in the event loop, so "nothing executing" can be true for a
+  // few hundred milliseconds in the middle of a backlog. Requiring the attempt counter to
+  // also stop moving across a sample means the queue itself is empty.
+  let previous = -1;
+  for (;;) {
+    const metrics = await apiMetrics();
+    const inFlight = metrics.get("seat_claims_in_flight") ?? 0;
+    const attempts = attemptTotal(metrics);
+    if (inFlight === 0 && attempts === previous) return Date.now() - startedAt;
+    previous = attempts;
+    if (Date.now() - startedAt >= timeoutMs) return Date.now() - startedAt;
+    await sleep(500);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Dataset
 // ---------------------------------------------------------------------------
@@ -401,6 +436,12 @@ interface CatalogueState {
   oversoldSeats: number;
   oversoldSections: number;
   driftAbs: number;
+  /**
+   * Signed: `seatsBooked - rows`. The sign is the whole story — positive means claims have
+   * counted seats the rows do not account for yet (in flight, or leaked), negative means the
+   * counter is low, which is the direction that lets the guard oversell.
+   */
+  driftNet: number;
   driftSections: number;
 }
 
@@ -420,6 +461,7 @@ async function catalogueState(db: Db): Promise<CatalogueState> {
   let oversoldSeats = 0;
   let oversoldSections = 0;
   let driftAbs = 0;
+  let driftNet = 0;
   let driftSections = 0;
 
   for (const section of sections) {
@@ -432,6 +474,7 @@ async function catalogueState(db: Db): Promise<CatalogueState> {
     const drift = (section.seatsBooked ?? 0) - count;
     if (drift !== 0) {
       driftAbs += Math.abs(drift);
+      driftNet += drift;
       driftSections += 1;
     }
   }
@@ -442,6 +485,7 @@ async function catalogueState(db: Db): Promise<CatalogueState> {
     oversoldSeats,
     oversoldSections,
     driftAbs,
+    driftNet,
     driftSections,
   };
 }
@@ -629,6 +673,8 @@ interface RunResult {
   capacity?: number;
   startedAt: string;
   wallSeconds: number;
+  /** How long the harness waited for in-flight claims to finish before reading the truth. */
+  quiesceMs: number;
   boot: Health["reconcile"] | null;
   k6: Record<string, unknown>;
   reset: ResetReport;
@@ -736,9 +782,15 @@ async function runProfile(
       const wallSeconds = (Date.now() - wallStart) / 1000;
 
       const apiEnd = await apiSample(pid);
+      // Quiesce, then scrape, then stop, then read. Nothing below may observe a
+      // half-applied run. The metrics are scraped after the drain for the same reason the
+      // rows are read after it: a claim that lands during the drain is part of the run,
+      // and scraping before it would report fewer creations than Mongo shows.
+      const quiesceMs = await waitForQuiescence();
+      const metricsAfter = await apiMetrics();
+      await stopApi(api);
       const mongoAfter = await mongoSnapshot(ctx.db);
       const redisAfter = await redisSnapshot(ctx.redis);
-      const metricsAfter = await apiMetrics();
       const endState = await catalogueState(ctx.db);
 
       const mongoDelta: Record<string, number> = {};
@@ -807,6 +859,7 @@ async function runProfile(
         capacity: entry.capacity,
         startedAt: new Date(wallStart).toISOString(),
         wallSeconds: Number(wallSeconds.toFixed(1)),
+        quiesceMs,
         boot: health.reconcile,
         k6,
         reset: resetReport,
@@ -824,6 +877,10 @@ async function runProfile(
           redisUnavailable: metricDelta(metricsBefore, metricsAfter, 'redis_claims_total{result="unavailable"}'),
           reconcileRepairsMongo: metricDelta(metricsBefore, metricsAfter, 'reconcile_repairs_total{store="mongo"}'),
           reconcileRepairsRedis: metricDelta(metricsBefore, metricsAfter, 'reconcile_repairs_total{store="redis"}'),
+          // A sweep that declines is a decision, not silence: on the ramp this is the
+          // number that shows the in-flight guard working instead of the sweep overselling.
+          reconcileSkippedBusy: metricDelta(metricsBefore, metricsAfter, 'reconcile_skipped_total{reason="busy"}'),
+          reconcileSkippedLeased: metricDelta(metricsBefore, metricsAfter, 'reconcile_skipped_total{reason="leased"}'),
         },
         mongo: mongoDelta,
         redis: redisDelta,
@@ -855,7 +912,11 @@ async function runProfile(
       log(
         `${spec.label} / ${entry.name}: done — created ${created} (rows ${rows}) ` +
           `conflict ${result.k6.conflict} p99 ${result.k6.p99_ms}ms ` +
-          `oversold ${endState.oversoldSeats}` +
+          `oversold ${endState.oversoldSeats} ` +
+          `drift ${endState.driftAbs} net ${endState.driftNet} ` +
+          `repairs ${result.apiMetrics.reconcileRepairsMongo} ` +
+          `declined ${result.apiMetrics.reconcileSkippedBusy} ` +
+          `drain ${quiesceMs}ms` +
           // Loud on purpose: a run with non-contract statuses is not data, and the sooner
           // that is visible the less time is spent explaining a fake number.
           (other === 0 ? "" : `  !!! ${other} non-contract responses`),
@@ -874,6 +935,7 @@ async function runProfile(
         profile: entry.name,
         startedAt: new Date().toISOString(),
         wallSeconds: 0,
+        quiesceMs: 0,
         boot: null,
         k6: {},
         reset: resetReport,

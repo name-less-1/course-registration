@@ -33,6 +33,10 @@
  *   HERD_STUDENTS       500
  *   CAMPAIGN_SAMPLE_MS  15000    API/container sampling period
  *   CAMPAIGN_TOKENS_ONLY 1       mint tokens and exit (for ad-hoc k6 runs)
+ *   CAMPAIGN_OUT_DIR    (new dir) write into an existing campaign directory instead of
+ *                       creating one — used to finish a run that was interrupted
+ *   CAMPAIGN_REUSE      1        when CAMPAIGN_OUT_DIR holds a completed arm, keep it
+ *                       instead of re-running it (`0` forces a full re-run)
  */
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -692,7 +696,31 @@ interface RunResult {
   api: { coresUsed: number; cpuPctOfMachine: number; rssStartMb: number; rssEndMb: number; rssPeakMb: number } | null;
   containers: { mongo: { cpuPct: number; memMb: number } | null; redis: { cpuPct: number; memMb: number } | null };
   samples: number;
+  /** Set when the arm was carried over from an interrupted run rather than executed now. */
+  reused?: boolean;
   error?: string;
+}
+
+/**
+ * A finished arm, read back from a campaign directory that already has one.
+ *
+ * The reason this exists is unglamorous: a campaign is ~55 minutes on a machine that has
+ * rebooted mid-run twice, and losing the completed arms to a reboot means the artifact never
+ * finishes. Reuse is deliberately narrow — only a file that this script wrote, from a run
+ * that produced a wall time, a k6 summary and an end state. k6 writes its own summary to the
+ * same path while an arm is running (`OUT_FILE`), so "parses as JSON" is not the test.
+ */
+async function readCompletedRun(file: string): Promise<RunResult | null> {
+  if (process.env.CAMPAIGN_REUSE === "0") return null;
+  try {
+    const parsed = JSON.parse(await readFile(file, "utf8")) as RunResult;
+    if (parsed?.error) return null;
+    if (typeof parsed.wallSeconds !== "number" || parsed.wallSeconds <= 0) return null;
+    if (!parsed.endState || !parsed.k6 || !parsed.apiMetrics) return null;
+    return { ...parsed, reused: true };
+  } catch {
+    return null;
+  }
 }
 
 async function runProfile(
@@ -711,6 +739,18 @@ async function runProfile(
   const results: RunResult[] = [];
 
   for (const entry of profiles) {
+    const outFile = join(ctx.outDir, `${spec.label}-${entry.name}.json`);
+
+    // Checked before the reset: a carried-over arm already had its clean start, so reusing
+    // it must not touch the catalogue - the reset would only move the state the next arm is
+    // about to reset anyway.
+    const previous = await readCompletedRun(outFile);
+    if (previous) {
+      log(`${spec.label} / ${entry.name}: reusing the completed arm in ${ctx.outDir}`);
+      results.push(previous);
+      continue;
+    }
+
     log(`${spec.label} / ${entry.name}: resetting`);
     const resetReport = await reset(ctx.db, ctx.redis);
 
@@ -730,7 +770,6 @@ async function runProfile(
       );
 
       const sectionId = fixture ? String(fixture.sections[0].id) : undefined;
-      const outFile = join(ctx.outDir, `${spec.label}-${entry.name}.json`);
       const script = join(ROOT, "load", "k6", entry.name.startsWith("herd") ? "herd.js" : `${entry.name}.js`);
 
       const env: Record<string, string> = {
@@ -986,6 +1025,9 @@ async function writeSummary(outDir: string, results: RunResult[], meta: Record<s
   lines.push(`| k6 | ${cell(meta.k6)} |`);
   lines.push(`| host cores | ${cell(meta.cores)} |`);
   lines.push(`| token population | ${cell(meta.population)} |`);
+  if (Array.isArray(meta.reused) && meta.reused.length > 0) {
+    lines.push(`| carried over from an interrupted session | ${meta.reused.join(", ")} |`);
+  }
   lines.push("");
   lines.push("## Outcomes");
   lines.push("");
@@ -1136,7 +1178,11 @@ async function main(): Promise<void> {
     }
 
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const outDir = join(ROOT, "load", "results", `campaign-${stamp}`);
+    // An existing directory is reused rather than created: a resumed run must land in the
+    // same artifact, not in a second one that has to be merged by hand.
+    const outDir = process.env.CAMPAIGN_OUT_DIR
+      ? resolve(ROOT, process.env.CAMPAIGN_OUT_DIR)
+      : join(ROOT, "load", "results", `campaign-${stamp}`);
     await mkdir(outDir, { recursive: true });
 
     log(
@@ -1175,6 +1221,11 @@ async function main(): Promise<void> {
       soakRate: process.env.SOAK_RATE ?? "400",
       soakDuration: process.env.SOAK_DURATION ?? "10m",
       node: process.version,
+      // Named, not counted: a reader of the artifact should be able to tell which arms were
+      // measured in this session and which were carried over from one the host interrupted.
+      reused: results
+        .filter((result) => result.reused)
+        .map((result) => `${result.version}-${result.profile}`),
     });
 
     // Leave the catalogue as the seed left it: no rows, counters zero, no gate keys.

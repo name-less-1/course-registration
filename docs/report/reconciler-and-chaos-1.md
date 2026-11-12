@@ -25,7 +25,11 @@ cache is from the truth, and 0 is the only acceptable steady state.
 | Pass | When | Guards | Why |
 |---|---|---|---|
 | `boot` | `onApplicationBootstrap`, awaited before `listen` binds | none — writes the count unconditionally | the process that just died is this process; nothing of ours is in flight, and registration traffic must not be served against a counter we already know is stale |
-| `sweep` | every `RECONCILE_INTERVAL_MS` (30 s) | quiet window + compare-and-set | a claim may be holding a seat right now |
+| `sweep` | every `RECONCILE_INTERVAL_MS` (30 s) | in-flight gauge + quiet window + compare-and-set | a claim may be holding a seat right now |
+
+> The sweep's guards were extended on 2026-11-11: the quiet window alone was not enough once
+> latency exceeded it, and the sweep oversold on the ramp profile. See
+> [ramp-oversell.md](ramp-oversell.md) and the [ADR-0003 amendment](../adr/0003-reconciler-repair-window.md#amendment-2026-11-11-the-quiet-window-is-not-a-guard-under-load).
 
 Both compute `count(active registrations)` per section with **one** aggregation and rebuild
 `seatsBooked`; under V2 they also rebuild the gate budget as `capacity − count`.

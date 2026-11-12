@@ -1,6 +1,6 @@
 # ADR-0003: Repair only quiescent sections, and prove it with a compare-and-set
 
-- **Status:** Accepted
+- **Status:** Accepted, **amended 2026-11-11** — the residual assumption below did not survive the ramp profile; see [Amendment](#amendment-2026-11-11-the-quiet-window-is-not-a-guard-under-load).
 - **Date:** 2026-11-06
 - **Deciders:** solo project
 - **Related:** [ADR-0001](0001-source-of-truth.md), [ADR-0002](0002-transaction-vs-atomic-guard.md), PLAN §6, PLAN §8
@@ -91,3 +91,112 @@ gone, option A is the answer and the price is stated above.
 - Both crash points are now testable, because the reconciler's tests assert the *shape*
   of the repair rather than only its effect: raise immediately, lower after quiet, never
   over a fresh counter.
+
+---
+
+## Amendment (2026-11-11): the quiet window is not a guard under load
+
+### What happened
+
+The ramp profile (100 → 500 → 1000 → 2000 claims/s) oversold on every arm — V0 by 24
+seats (the control, doing its job), V1 by 1, V1b by 71, V2a by 29 — while `herd`,
+`baseline` and `soak` oversold by zero on every arm. Four independent oversell bugs was the
+wrong hypothesis; the component they share was the right place to look. In the two arms
+where it is provable, `reconcile_repairs_total` equalled the number of sections that ended
+up drifting, 1:1: 62 repairs / 62 sections (V1b), 58/58 (V2a). A repair that had *fixed*
+drift would not leave the section drifting. (V1's single seat is *not* explained by this —
+that arm made zero repairs — and is still open; V0's 24 are its own non-atomic race.)
+
+A controlled pair of runs isolated it, same load (V1b, ramp 100 → 2000/s, 25 s), changing
+only the sweep's aggressiveness:
+
+| arm | sweep | p99 | repairs | drifted sections | net drift | oversold |
+|---|---|---|---|---|---|---|
+| A | disabled | 5122 ms | 0 | 0 | 0 | **0** |
+| B | every 2 s, 200 ms window | 5274 ms | 30 | 30 | **−447** | 0 |
+| full ramp | defaults (30 s, 5 s) | 7363 ms | 62 | 62 | (−1461 absolute) | **71** |
+
+The sign is the finding. `seatsBooked − rows` ended **negative**: the counter was *below*
+the truth, which is precisely the direction that lets the atomic guard hand out a seat that
+is already sold. The guarantee stated above ("drift is only ever in the safe direction")
+was false as soon as the assumption behind it failed.
+
+A first attempt at the fix — decline any section with a claim in flight — moved V1b and V2a
+from 71/29 oversold seats to **6/6**, with the drift still landing negative (`net −23`,
+`net −150`) and V1 making one repair it should not have made. That is where the second window
+in the next section came from; the numbers in the re-measurement table are the final ones.
+
+### Why
+
+The residual assumption was that a claim's insert is one indexed write, so 5 s of quiet is
+enormous margin. Under the ramp, p99 latency was 7.4 s — longer than the window — so:
+
+```
+t+0   guard:   seatsBooked 50 → 51, updatedAt = t0   (insert queued behind ~10k ops)
+t+1   sweep:   counts rows = 49                       (the insert has not landed)
+t+6   sweep:   updatedAt is 6 s old ⇒ "quiescent" ⇒ seatsBooked := 49
+t+7   insert:  lands ⇒ rows = 50, counter = 49        ← one seat sold twice
+```
+
+The compare-and-set does not help here, and that is the subtle part: it defends the window
+between the sweep's *read* and its *write*. It cannot defend the count itself, because the
+count was taken before the insert landed. The rows moved; the counter did not. The repair
+was correct by its own logic and wrong by the system's.
+
+This is a time proxy for a fact — "no claim is in flight on this section" — and the proxy
+breaks whenever latency exceeds the window. The window is therefore not a guard, it is a
+hint.
+
+### What changed
+
+The fact is available exactly, in-process, so it is now recorded exactly:
+
+1. **`InFlightClaims`** (`apps/api/src/infra/in-flight-claims.ts`) counts claims per
+   section. `claim()` enters before its first write and exits in a `finally` — on the
+   success path, on a 409, on a 503, on a throw. Every strategy is covered, including V2's
+   gate call: a claim holding a Redis budget unit and not yet holding a row is just as
+   invisible to a count as one that only ran the guard.
+2. **A sweep treats a section as busy unless it has been still since the count was taken.**
+   "Still" has two halves, and the first version of this fix only had one. A claim can also
+   *finish* between the pass taking its count and reaching that section: nothing is in
+   flight by then, but the row landed after the read, so the count is short by one seat. So
+   the gauge is paired with a per-section completion counter, snapshotted **before** the
+   aggregation, and a repair is declined unless nothing is running *and* nothing has
+   finished since. (The ramp caught this too: `v1/ramp` ended with `seatsBooked` 7 below the
+   rows on one section, and V1 — where counter and row are written in one transaction and
+   nothing else can move them apart — can only have been drifted by a repair.) The check is
+   repeated immediately before the write; the compare-and-set still covers a claim admitted
+   between the check and the write.
+3. **A repair writes nothing derived from a count taken on a busy section** — neither the
+   counter nor, for V2, the budget (`capacity − count` is an over-estimate while a claim is
+   in flight, so writing it hands the gate back a seat it has already given out).
+4. **The quiet window stays**, demoted to the second line: it is the only cross-process
+   guard there is, and it still catches an insert delayed past the moment the count was read.
+5. **Drift is no longer counted for a section the pass declined to judge.** A high counter
+   under a mid-insert claim is not drift, and counting it made a busy healthy system look
+   broken — which is how a metric stops being read.
+
+The boot pass is unchanged: it runs before this process serves a claim, so the gauge is
+empty by construction, and a leak left by a crash is exactly what it exists to repair.
+
+### The guarantee, restated
+
+> The counter and the Redis budget converge to `count(active)` within one interval after
+> the last in-flight request settles. While a claim is in flight for a section in this
+> process, no pass rewrites anything derived from a count taken on it. A crash is repaired
+> at boot, before traffic is served.
+
+### What this does not fix
+
+The gauge is per process. On more than one API instance, a section held by another
+instance looks idle here — as it did before this amendment — so the quiet window remains
+the cross-process guard and its limitation remains real: a claim whose insert outlives
+`RECONCILE_QUIESCENCE_MS` in *another* process can still be reclaimed early. Closing that
+needs either option A (a lease on the claim path, with the Redis dependency it implies) or
+a single writer per section; both are bigger than this build and are recorded here rather
+than silently assumed. The deployment is one API instance, and that is now a stated
+precondition of the guarantee, not an incidental detail.
+
+Test: `test/reconciler.e2e-spec.ts` → *"leaves a section alone while a claim is in flight,
+however stale its last write"* (300 s stale, so the quiet window cannot be the reason it is
+skipped) and *"clears the gauge after a claim, whether it wins or loses"*.

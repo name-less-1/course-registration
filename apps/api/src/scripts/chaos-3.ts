@@ -528,16 +528,34 @@ async function runMode(mode: Mode, db: Db, redis: Redis): Promise<void> {
     const retry = tally(retryResults);
 
     if (mode === "open") {
-      // The section sold out while the gate was bypassed, so the budget is stale-high.
-      // The first claim may be admitted by the stale budget and refused by the guard; the
-      // gate must then be squeezed to the truth (or be absent and reseeded from Mongo).
+      // The section sold out while the gate was bypassed, so the gate's budget is stale-high
+      // (Redis runs without AOF, but a container stop saves an RDB, so the pre-outage budget
+      // can survive as well). A *parallel* burst can therefore be admitted by the gate and
+      // refused by the guard - correct, but that proves the guard, not the gate. What has to
+      // be true as well is that the gate converges: the refused claims squeeze the budget to
+      // the truth, and a later claim is then refused by the gate itself.
       check(retry.created === 0, `a full section stays full (got ${retry.created} created)`);
       check(retry.other === 0, "no 5xx once Redis is back");
       check(retry.shed === 0, "no shed claims once Redis is back");
       check(retry.conflict === retryResults.length, "every recovery claim is a 409");
+
+      const budgetAfterBurst = await budgetOf(redis, sectionId);
       check(
-        metric(await scrapeMetrics(), "redis_claims_total", { result: "rejected" }) >= 1,
-        "the gate itself is refusing, not merely passing claims to a full section",
+        budgetAfterBurst === "null" || Number(budgetAfterBurst) <= 0,
+        `the budget is squeezed to zero, not left stale-high (got ${budgetAfterBurst})`,
+      );
+
+      const rejectsBefore = metric(await scrapeMetrics(), "redis_claims_total", {
+        result: "rejected",
+      });
+      const probe = await claim(await makeStudent(fixture, "probe"), sectionId);
+      check(probe.status === 409, `a later claim is refused (got ${probe.status})`);
+      const rejectsAfter = metric(await scrapeMetrics(), "redis_claims_total", {
+        result: "rejected",
+      });
+      check(
+        rejectsAfter > rejectsBefore,
+        "the gate itself refuses once the burst has squeezed it",
       );
     } else {
       check(

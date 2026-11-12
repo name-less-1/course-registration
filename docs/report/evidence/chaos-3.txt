@@ -1,0 +1,40 @@
+﻿pnpm.exe : $ tsx src/scripts/chaos-3.ts
+At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsx src/scripts/chaos-3.ts:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+=== V2a (fail-open): Redis goes away mid-flight ===
+  ok   API up, SEAT_FAIL_MODE=open
+  ok   gate budget seeded: 3/3
+  ok   5 outage claimants and 3 recovery claimants signed up
+  ..   docker stop seatlock-redis
+  health during outage: redis="error: no answer in 500ms" gate={"mode":"open","state":"bypassed"}
+  ok   the outage is visible from outside before any claim is fired
+  outage claims: created=3 conflict=2 shed=0 other=0
+  ok   registration stayed up on V1b's guarantee: capacity seats, no oversell
+  ok   seatlock-redis answers again after 238ms
+  health after restart: redis="ok" gate={"mode":"open","state":"active"}
+  ok   the gate is serving admissions again, not just connected
+  final: rows=3 seatsBooked=3 capacity=3 budget=0
+  ok   V2a (fail-open) survived the outage and recovered
+
+=== V2b (fail-closed): Redis goes away mid-flight ===
+  ok   API up, SEAT_FAIL_MODE=closed
+  ok   gate budget seeded: 3/3
+  ok   5 outage claimants and 3 recovery claimants signed up
+  ..   docker stop seatlock-redis
+  health during outage: redis="error: Reached the max retries per request limit (which is 2). Refer to \"maxRetriesPerRequest\" option for details." gate={"mode":"closed","state":"shedding"}
+  ok   the outage is visible from outside before any claim is fired
+  outage claims: created=0 conflict=0 shed=5 other=0
+  ok   registration is down, and says so: 503 on every claim, zero writes
+  ok   seatlock-redis answers again after 262ms
+  health after restart: redis="ok" gate={"mode":"closed","state":"active"}
+  ok   the gate is serving admissions again, not just connected
+  final: rows=3 seatsBooked=3 capacity=3 budget=0
+  ok   V2b (fail-closed) survived the outage and recovered
+
+chaos #3 passed: fail-open degrades to V1b, fail-closed sheds, and both recover without overselling
+

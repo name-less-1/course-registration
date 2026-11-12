@@ -1,0 +1,24 @@
+﻿pnpm.exe : $ tsx src/scripts/chaos-2.ts
+At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
++   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ($ tsx src/scripts/chaos-2.ts:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+=== chaos #2: killed after commit, before the response ===
+  ok   fixture section 6af56a7d06810491f001fdf8 capacity=3
+  ok   API up with FAIL_AFTER_COMMIT armed
+  ok   student signed up through the real signup path
+  ok   API killed with code 137 after the commit
+  state: rows=1 seatsBooked=1 redis_budget=2 capacity=3
+  ok   one seat sold, nothing leaked
+  ok   restarted and healthy in 3283ms
+  after restart 3288ms: rows=1 seatsBooked=1 budget=2 (budget 10s bound)
+  retry: status=201 registrationId=6af56a8123cfd57045185315 rows=1 seatsBooked=1
+  ok   exactly-once survives a client that never heard the answer
+  filled: rows=3 seatsBooked=3 budget=0 capacity=3
+  ok   capacity seats, no oversell, one answer per key
+
+chaos #2 passed: a committed claim survives a client that never heard it
+

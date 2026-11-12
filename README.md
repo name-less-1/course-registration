@@ -149,6 +149,11 @@ One seed, one dataset (41 courses, 201 sections), one binary, four strategies. T
 ¹ k6's own request cap, not server latency: 950 of 84 015 attempts were abandoned by the client while
 the server finished them. V1's 11 499 `created` is smaller than its 12 275 rows for the same reason.
 
+The artifact is `load/results/campaign-2026-11-11T06-08-19-080Z/` — one JSON per arm plus
+`summary.json`. It is gitignored on purpose: the reports cite it, the repo does not carry 18 runs of
+raw k6 output. `pnpm --filter @seatlock/api campaign` regenerates it, and
+[`docs/report/campaign.md`](docs/report/campaign.md) documents how.
+
 ## What is left
 
 The engine and the evidence are done. What remains is the write-up and the interface.

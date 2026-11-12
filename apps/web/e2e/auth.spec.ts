@@ -56,7 +56,7 @@ test.describe("session", () => {
     await signIn(page, "admin@seatlock.test", "seatlock123");
     await page.goto("/status");
     await expect(page.getByRole("heading", { name: "Status" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "V1b" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "V1b", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "This process" })).toBeVisible();
     await expect(page.getByRole("link", { name: "/api/v1/metrics" })).toBeVisible();
   });

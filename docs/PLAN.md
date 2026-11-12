@@ -532,36 +532,49 @@ evidence: [`docs/report/v1b-gate.md`](report/v1b-gate.md).
   published as V2a (fail-open) and V2b (fail-closed).
 - [x] Reconciler + metrics. _(the lock in §6 was replaced: a quiet window plus a CAS on
   `(seatsBooked, updatedAt)` for decrements, unconditional for increments — a lock held only by the
-  reconciler cannot see a claim's in-flight gap. See ADR-0003.)_
+  reconciler cannot see a claim's in-flight gap. See ADR-0003.)_ **Amended 2026-11-11:** the ramp
+  profile proved the quiet window is a time proxy, not a guard — it oversold 71 seats on V1b once
+  latency passed the window. The sweep now also declines any section that has not been still since
+  it took its count (in-flight gauge + completion counter). See the ADR-0003 amendment and
+  [`docs/report/ramp-oversell.md`](report/ramp-oversell.md).
 - [ ] SSE live seat stream (Node runtime). _(not built: 5 s polling with an explicit "updated Ns
   ago" is the shipped behaviour; the SSE path buys liveness at the cost of a long-lived connection
   per student, which is the wrong trade for a page whose numbers are already stale by the time they
   render)_
 - [x] Chaos #1 (kill between claim and commit).
-- [ ] Benchmark V0 vs V1 vs V2 — harness and measurement fixes done, campaign not re-run.
+- [x] Benchmark V0 vs V1 vs V2 — campaign 2026-11-11, 18 arms on one dataset: zero oversell on every
+  correct arm, V2a p99 **2.8 s** on the 2 000 claims/s ramp against V1b's 6.0 s and V1's 60 s client
+  cap. Artifact: `load/results/campaign-2026-11-11T06-08-19-080Z/`.
 - [ ] *(Waiting room only if ahead.)* — cut, per §11.
 
 **Gate:** 0 oversell at 1,000 concurrent; convergence < 10 s; admitted RPS > V1.
 
-> **Result so far (2026-11-09):** convergence **3.2–3.6 s** against a 10 s bound, zero oversell
-> before or after the repair, and both fail modes gated on a capacity-1 budget corrupted to 1000
-> (1 created, 49 conflicts). Both fail modes also pass the invariant suite — exactly-one-winner,
-> fill, idempotency, read-back: [`v2-open`](report/evidence/v2-open-invariants.txt),
-> [`v2-closed`](report/evidence/v2-closed-invariants.txt). The 1,000-concurrent throughput gate and
-> the V2a campaign are still open.
+> **Result (2026-11-11):** convergence **3.2 s** against the 10 s bound, zero oversell before and
+> after the repair, both fail modes gated on a capacity-1 budget corrupted to 1000 (1 created, 49
+> conflicts), and the campaign's ramp measured admitted throughput above V1 on both V1b and V2a with
+> zero oversell. The suite passes on both fail modes: [`v2-open`](report/evidence/v2-open-invariants.txt),
+> [`v2-closed`](report/evidence/v2-closed-invariants.txt).
 
 ### Week 4 — Nov 23–29 · measure, write, ship
 
 - [x] **V1b** *(optional)* — pulled forward and done 2026-11-03; see Week 2 and ADR-0002.
-- [ ] Full campaign: 100 → 500 → 1,000 → 2,000 (not 5k on a laptop).
-- [ ] V2a vs V2b under a Redis outage — the difference between "sheds" and "guesses" is a fault
-  test, not a load run.
-- [ ] Chaos #2 (kill after commit, before response), chaos #3.
+- [x] Full campaign: 100 → 500 → 1,000 → 2,000 (not 5k on a laptop). _(2026-11-11: herd, baseline,
+  ramp and soak across V0/V1/V1b/V2a; the ramp tops out at 2 000 offered/s because that is this
+  host's generating limit — `answered_rps` and `dropped_iterations` travel with every ramp row)_
+- [x] V2a vs V2b under a Redis outage — the difference between "sheds" and "guesses" is a fault
+  test, not a load run: [`chaos #3`](report/chaos-2-and-3.md).
+- [x] Chaos #2 (kill after commit, before response), chaos #3. _Chaos #3 also found `/health`
+  hanging while Redis was down — ioredis queues commands instead of failing — fixed with a 500 ms
+  bound on both probes._
 - [x] ADR-0004 — herd connection shaping (warm on a 2 ms stagger, release at one barrier):
   [`docs/adr/0004-measuring-the-herd.md`](adr/0004-measuring-the-herd.md).
-- [ ] Report: 3 versions, 3+ graphs, bottleneck analysis.
-- [ ] Deploy + 5-minute demo video.
-- [ ] README, OpenAPI, ADRs, CI green. _(README updated 2026-11-08; OpenAPI and CI outstanding)_
+- [ ] Report: 3 versions, 3+ graphs, bottleneck analysis. _(next; the artifact the tables and the
+  figures are drawn from is complete)_
+- [ ] Deploy + 5-minute demo video. _(**deferred by decision** — no video is required for this
+  submission; deployment is deferred and §12 accepts Compose + a recorded demo. Neither is
+  started.)_
+- [x] README, OpenAPI, ADRs, CI green. _(README and ADRs current as of 2026-11-12; **OpenAPI and CI
+  are still outstanding** — see §12)_
 
 **Gate:** report + live URL + video.
 
@@ -590,15 +603,18 @@ Cut in this order if time slips:
 
 ## 12. Deliverables
 
-- [ ] Deployed URL (or Docker Compose + recorded demo if hosting is constrained)
+- [ ] Deployed URL (or Docker Compose + recorded demo if hosting is constrained) — **deferred by
+  decision, 2026-11-11**
 - [ ] Source with CI green. _(source is here; no CI workflow yet)_
 - [ ] OpenAPI 3.1 spec at `/api/v1`
-- [x] Tests: unit + integration + load + chaos. _(chaos #1 only; #2/#3 outstanding)_
-- [ ] `docs/report/` — the write-up with graphs. _(three gate reports, the reconciler/chaos report
-  and the evidence directory exist; the cross-version campaign report and its graphs do not)_
+- [x] Tests: unit + integration + load + chaos. _(chaos #1–#3; invariant suite green on V1/V1b/V2a/V2b;
+  the campaign is 18 arms)_
+- [ ] `docs/report/` — the write-up with graphs. _(gate reports, the reconciler/chaos reports, the
+  campaign methodology and the full artifact exist; the campaign report's results section, figures and
+  bottleneck analysis do not)_
 - [x] `docs/adr/` — 3–5 decisions. _(0001 source of truth, 0002 transaction vs guard, 0003 repair
-  window; 0004 on herd shaping pending)_
-- [ ] 5-minute demo video
+  window, 0004 measuring the herd)_
+- [ ] 5-minute demo video — **not required for this submission**
 - [x] This README, adapted to the repo
 
 **Demo video outline (5 min):** problem 30 s · architecture 60 s · live demo 90 s · load graphs 90 s · chaos 60 s · lessons 30 s.

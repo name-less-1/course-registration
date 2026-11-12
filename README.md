@@ -11,9 +11,11 @@ Redis-admission — and benchmarks each on the same workload, seed and hardware.
 implemented, and all four run through the same invariant suite. The interesting result is already
 clear: it is not that the correct version is correct, it is **what correctness costs**.
 
-> Status: Week 3 of 4. V0, V1, V1b and V2 (fail-open and fail-closed) are implemented and green on
-> the invariant suite. V0/V1/V1b also carry a measured campaign; V2a/V2b have no load campaign yet.
-> The reconciler closes V1b's crash leak; chaos #1 measured the repair at 3.2 s. See
+> Status: Week 4 of 4 — **the evidence track is complete.** All four strategies are implemented and
+> green on the invariant suite; the campaign of 2026-11-11 measured V0, V1, V1b and V2a on one dataset
+> (18 arms), and chaos #1–#3 pass. The headline: on a 100 → 2 000 claims/s ramp, zero oversell for
+> V1/V1b/V2a with p99 **2.8 s** for V2a, 6.0 s for V1b, and V1 pinned at its 60 s client cap.
+> Still open: the campaign report with graphs, the UI remake, OpenAPI, CI. See
 > [What is left](#what-is-left).
 
 ---
@@ -130,29 +132,44 @@ Full component and sequence diagrams: [`docs/architecture.md`](docs/architecture
 | **V0** | read → check → write | "this oversells" | 367 registrations on 30 seats |
 | **V1** | multi-doc transaction, snapshot + majority | "correct, but contention-bound" | 0 oversell; p99 12.3 s on hot sections |
 | **V1b** | single-doc `$expr` guard + compensation | "faster, but leaks on crash" | 0 oversell; **p99 125 ms** on the fill where V1 took 13.5 s |
-| **V2** | Redis Lua `DECR`-with-floor + reconciler | "high throughput, eventually consistent" | implemented twice — fail-open and fail-closed; correctness gate green, load campaign pending |
+| **V2** | Redis Lua `DECR`-with-floor + reconciler | "high throughput, eventually consistent" | 0 oversell; **p99 2.8 s** on the ramp and **12 ms** on a 10-minute soak at 400 claims/s |
+
+### The campaign, 2026-11-11
+
+One seed, one dataset (41 courses, 201 sections), one binary, four strategies. The ramp offers
+100 → 500 → 1 000 → 2 000 claims/s for 25 s; the soak holds 400 claims/s for 10 minutes.
+
+| | V0 naive | V1 transaction | V1b guard | V2a gate |
+|---|---|---|---|---|
+| **Ramp** oversold seats | **38** | 0 | 0 | 0 |
+| **Ramp** p99 | 2.9 s | 60 s¹ | 6.0 s | **2.8 s** |
+| **Soak** p99 (10 min) | — | — | 2.8 s | **12 ms** |
+| Counter vs rows after the run | +43 | 0 | 0 | 0 |
+
+¹ k6's own request cap, not server latency: 950 of 84 015 attempts were abandoned by the client while
+the server finished them. V1's 11 499 `created` is smaller than its 12 275 rows for the same reason.
 
 ## What is left
 
-The engine is finished. What remains is evidence, and the two chaos cases that are not yet written.
+The engine and the evidence are done. What remains is the write-up and the interface.
 
 | | state |
 |---|---|
 | Strategy implementations | **done** — V0, V1, V1b, V2a, V2b |
-| Invariant suite | **green on V0 (red by design, as the control), V1, V1b, V2a and V2b** — same file, no assertion edited ([evidence](docs/report/evidence/)) |
-| Reconciler (boot + 30 s sweep, quiet window + CAS) | **done** — repair measured at 3.2 s, bound 10 s ([report](docs/report/reconciler-and-chaos-1.md)) |
+| Invariant suite | **green on V0 (red by design, as the control), V1, V1b, V2a and V2b** — same file, no assertion edited ([evidence](docs/report/evidence/), re-captured 2026-11-12) |
+| Reconciler (boot + 30 s sweep, settled-since-count guard + quiet window + CAS) | **done** — repair measured at 3.2 s, bound 10 s ([report](docs/report/reconciler-and-chaos-1.md)); the ramp then found it overselling and the fix went 71 → 6 → **0** oversold ([report](docs/report/ramp-oversell.md)) |
 | Chaos #1 — kill between guard and insert (V1b) | **done** — leaked seat reconciled, zero oversell |
-| Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 16 Playwright tests, desktop + mobile |
-| V0/V1/V1b/V2 campaign on the current dataset | **open** — the tables above predate the Mongo port fix and the new herd shaping |
-| V2a under load | **open** — only the capacity-1 correctness check exists |
-| V2a vs V2b | **open** — the difference is proved by a Redis-outage fault test, not by a load run |
-| Chaos #2 / #3 | **open** |
+| Chaos #2 — kill after commit, before the response | **done** — retry returns the original registration ([report](docs/report/chaos-2-and-3.md)) |
+| Chaos #3 — Redis stopped mid-flight | **done** — V2a sells exactly capacity and stays full; V2b sheds every claim and writes nothing; both recover ([report](docs/report/chaos-2-and-3.md)) |
+| V0/V1/V1b/V2a campaign on the current dataset | **done** — 18 arms, `load/results/campaign-2026-11-11T06-08-19-080Z/` |
+| V2a under load | **done** — p99 2.8 s on the ramp, 12 ms on the soak, zero oversell |
+| V2a vs V2b | **done** — the difference is the Redis-outage fault test, not a load run (chaos #3) |
+| Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 16 Playwright tests; a visual remake is scheduled last |
 | ADR-0004 — herd connection shaping | **done** — [written up](docs/adr/0004-measuring-the-herd.md) |
-| Campaign report with graphs, demo video, OpenAPI 3.1, CI, deployed URL | **open** |
-| Elective lottery (BullMQ) | **not started** — outside the four-version core |
+| Campaign report with graphs | **open** — next, by request |
+| OpenAPI 3.1, CI, deployed URL | **open** — deployment deferred by choice |
+| Elective lottery (BullMQ), waiting room, add/drop | **cut** — `docs/PLAN.md` §11 |
 
-When the campaign is re-run, the results tables above are regenerated from one seed and this table
-loses its `open` rows.
 
 ## Repo layout
 

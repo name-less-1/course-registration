@@ -1,8 +1,8 @@
-﻿pnpm.exe : $ jest --config ./test/jest-e2e.json --runInBand --colors=false
+﻿pnpm.exe : $ jest --config ./test/jest-e2e.json --runInBand test/invariants.e2e-spec.ts
 At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
 +   & "$basedir/node_modules/pnpm/pnpm.exe"   $args
 +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: ($ jest --config... --colors=false:String) [], RemoteException
+    + CategoryInfo          : NotSpecified: ($ jest --config...nts.e2e-spec.ts:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
   console.log
@@ -12,7 +12,7 @@ At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
       created: 1,
       conflict: 299,
       other: 0,
-      retries: 80,
+      retries: 78,
       active: 1,
       seatsBooked: 1,
       oversell: 0
@@ -48,14 +48,26 @@ At C:\Users\nameless\AppData\Roaming\npm\pnpm.ps1:14 char:3
 
       at Object.<anonymous> (test/invariants.e2e-spec.ts:253:13)
 
-PASS test/invariants.e2e-spec.ts (24.769 s)
+  console.log
+    read-back {
+      status: 200,
+      rows: 1,
+      sectionId: '6af56bbfbbeeed44acf8ccff',
+      statuses: [ 'active' ]
+    }
+
+      at Object.<anonymous> (test/invariants.e2e-spec.ts:293:13)
+
+PASS test/invariants.e2e-spec.ts (24.595 s)
   invariants (v1)
-    ΓêÜ exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success (1705 ms)
-    ΓêÜ fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell (16955 ms)
-    ΓêÜ idempotency: one key fired 50x ΓåÆ one row, one seat, same answer (894 ms)
+    ΓêÜ exactly-one-winner: 1 seat, 300 concurrent students ΓåÆ exactly 1 success (1453 ms)
+    ΓêÜ fill: 50 seats, 300 concurrent students ΓåÆ exactly 50 success, no oversell (15218 ms)
+    ΓêÜ idempotency: one key fired 50x ΓåÆ one row, one seat, same answer (904 ms)
+    ΓêÜ read-back: GET /registrations/mine shows the claim, scoped to that student (34 ms)
 
 Test Suites: 1 passed, 1 total
-Tests:       3 passed, 3 total
+Tests:       4 passed, 4 total
 Snapshots:   0 total
-Time:        25.133 s, estimated 28 s
-Ran all test suites.
+Time:        24.933 s
+Ran all test suites matching /test\\invariants.e2e-spec.ts/i.
+

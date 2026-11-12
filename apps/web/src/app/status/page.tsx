@@ -31,16 +31,16 @@ const VERSIONS = [
   {
     name: "V2a",
     strategy: "Redis seat gate, fail-open",
-    measured: "capacity-1 budget corrupted to 1000: 1 created, 49 conflicts",
-    verdict: "implemented — no load campaign yet",
-    tone: "text-muted",
+    measured: "oversell 0 · p99 2.8 s on the ramp · 12 ms on a 10-minute soak",
+    verdict: "GO — gate bypassed when Redis dies, V1b's guard still the ceiling",
+    tone: "text-avail",
   },
   {
     name: "V2b",
     strategy: "Redis seat gate, fail-closed → 503",
-    measured: "same correctness check, gate sheds instead of guessing",
-    verdict: "implemented — no load campaign yet",
-    tone: "text-muted",
+    measured: "Redis stopped mid-flight: 5/5 shed, 0 written, resumes on restart",
+    verdict: "GO — sheds rather than guesses, and says so in /health",
+    tone: "text-avail",
   },
 ];
 

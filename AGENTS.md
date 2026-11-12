@@ -11,9 +11,16 @@ Stack is fixed: Next.js + NestJS + MongoDB RS + Redis + BullMQ.
 
 Where things stand: V0 (control, oversells on purpose), V1 (transactional, zero oversell), V1b
 (atomic guard, zero oversell, no transaction) and V2 (Redis Lua gate; `SEAT_FAIL_MODE=open|closed`,
-measured as V2a/V2b) are implemented — see `docs/report/`. The reconciler closes V1b's crash leak
-(boot + 30 s sweep, quiet window + CAS on decrements — ADR-0003) and chaos #1 measured the repair at
-3.2 s. The web app (catalogue, week grid, claim flow, admin-only `/status`) is built and covered by
-16 Playwright tests. Next: the V0/V1/V1b/V2 campaign on the current dataset, the Redis-outage fault
-test that separates V2a from V2b, chaos #2/#3, and the report. The invariant suite
-(`pnpm test:invariants`) is the gate for every version; it must never be edited to pass.
+measured as V2a/V2b) are implemented and measured. The campaign of 2026-11-11 is complete — 18 arms,
+V0/V1/V1b/V2a, artifact in `load/results/campaign-2026-11-11T06-08-19-080Z/` (gitignored; the reports
+cite it): zero oversell on every correct arm, V2a p99 2.8 s on a 2 000 claims/s ramp against V1b's
+6.0 s and V1 pinned at k6's 60 s cap. The reconciler closes V1b's crash leak (boot + 30 s sweep —
+ADR-0003) and was itself fixed on 2026-11-11: the quiet window was a time proxy, the ramp proved it
+by overselling 71 seats on V1b, and a sweep now declines any section that has not been still since it
+took its count (in-flight gauge + completion counter); see `docs/report/ramp-oversell.md`. Chaos #1
+(repair in 3.2 s), #2 (retry returns the original row) and #3 (Redis stopped mid-flight: V2a stays up
+inside capacity, V2b sheds) all pass; #3 also fixed `/health` hanging on a dead Redis. The web app
+(catalogue, week grid, claim flow, admin-only `/status`) is built and covered by 16 Playwright tests,
+with a visual remake scheduled last. Next: the campaign report with figures — by the user's request,
+not yet. The invariant suite (`pnpm test:invariants`) is the gate for every version; it must never be
+edited to pass.

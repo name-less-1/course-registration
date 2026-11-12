@@ -33,7 +33,7 @@ export function ThemeToggle() {
       onClick={toggle}
       aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
       title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-      className="grid h-8 w-8 place-items-center rounded-md border border-line text-muted transition-colors hover:border-line-strong hover:text-fg"
+      className="grid h-8 w-8 place-items-center rounded-[3px] border border-line text-muted transition-colors hover:border-line-strong hover:text-fg"
     >
       {theme === "dark" ? <SunIcon /> : <MoonIcon />}
     </button>

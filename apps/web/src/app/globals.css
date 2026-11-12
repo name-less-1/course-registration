@@ -1,13 +1,31 @@
 @import "tailwindcss";
 
 /*
- * Instrument panel. Dark is the default and light is a token flip, not a second design.
+ * Design contract
+ * ---------------
+ * An instrument panel for a queue, not a marketing page. Three rules decide everything
+ * below; a fourth is forbidden.
  *
- * Colour is state, never decoration: green means seats exist, amber means few, red means
- * full, violet means the seat gate is shedding. Nothing else in the interface is coloured,
- * so a red row cannot be mistaken for a brand accent.
+ * 1. TYPE — six steps in two bands.
+ *    Data band (10 / 11 / 13): small, mono, tabular, so a column of seat counts can be
+ *    scanned without reading a word. The interface used to run 9, 10, 11, 12, 13, 14, 15,
+ *    17, 19, 20, 26, 30, 32, 34 — fourteen sizes, which is the same as having none.
+ *    Structural band (16 / 24 / 34): sans, tight-tracked, so a page has a silhouette you
+ *    can see from across the room.
+ *
+ * 2. RHYTHM — two row heights and one shell height. 32 for controls, 40 for list rows,
+ *    56 for the top bar. Anything that has to line up with a neighbour picks one of them;
+ *    nothing gets a bespoke height.
+ *
+ * 3. COLOUR IS STATE — green means seats exist, amber means few, red means full, violet
+ *    means the gate is shedding. Those four are the only coloured things in the interface.
+ *
+ * 4. FORBIDDEN — an accent that is not interaction. --accent may mark a link, a focus
+ *    ring, a primary button, or the thing the pointer is on. It may not mark a heading, an
+ *    icon, a border, or a "highlight". A red row can then never be mistaken for brand.
  */
 @theme inline {
+  /* colour */
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -20,40 +38,89 @@
   --color-low: var(--low);
   --color-full: var(--full);
   --color-paused: var(--paused);
+
+  /* type — data band */
+  --text-micro: var(--fs-micro);
+  --text-micro--line-height: 1.2;
+  --text-micro--letter-spacing: 0.13em;
+  --text-caption: var(--fs-caption);
+  --text-caption--line-height: 1.35;
+  --text-body: var(--fs-body);
+  --text-body--line-height: 1.5;
+
+  /* type — structural band */
+  --text-lead: var(--fs-lead);
+  --text-lead--line-height: 1.45;
+  --text-head: var(--fs-head);
+  --text-head--line-height: 1.12;
+  --text-head--letter-spacing: -0.022em;
+  --text-display: var(--fs-display);
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.03em;
+
+  /* rhythm */
+  --spacing-control: var(--control);
+  --spacing-row: var(--row);
+  --spacing-shell: var(--shell);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+/*
+ * Near-black with a cool cast, four surfaces a half-step apart. The steps are deliberately
+ * small: a panel should be distinguishable from the page, not a different colour.
+ *
+ * The type scale lives here rather than inside @theme because `@theme inline` only
+ * substitutes values into utilities — it does not emit the custom properties, so a plain
+ * rule reading `var(--fs-body)` would find nothing. One definition, two consumers.
+ */
 :root {
   color-scheme: dark;
-  --bg: #060709;
-  --surface: #0b0d11;
-  --surface-2: #13171d;
-  --line: #1c2028;
-  --line-strong: #2c333d;
-  --fg: #e9ecf1;
-  --muted: #7d8797;
-  --accent: #7aa7ff;
-  --avail: #3ddc97;
-  --low: #f5b544;
-  --full: #ff5d5d;
-  --paused: #b98cff;
+
+  --fs-micro: 10px;
+  --fs-caption: 11px;
+  --fs-body: 13px;
+  --fs-lead: 16px;
+  --fs-head: 24px;
+  --fs-display: 34px;
+
+  --control: 32px;
+  --row: 40px;
+  --shell: 56px;
+
+  --bg: #07080a;
+  --surface: #0c0e12;
+  --surface-2: #14171d;
+  --line: #1d2129;
+  --line-strong: #2e3540;
+  --fg: #eceff4;
+  --muted: #7f8896;
+  --accent: #79a6ff;
+  --avail: #33d69f;
+  --low: #f2b544;
+  --full: #ff5f5f;
+  --paused: #b48cff;
 }
 
+/*
+ * Light is paper, not a token flip that leaves the dark hues washed out. The state colours
+ * are re-picked for contrast on white rather than reused at full saturation.
+ */
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f5f7;
+  --bg: #f5f5f2;
   --surface: #ffffff;
-  --surface-2: #eef0f3;
-  --line: #e3e6ea;
-  --line-strong: #cbd1d9;
-  --fg: #0d1117;
-  --muted: #5b6472;
-  --accent: #2563eb;
-  --avail: #0d8050;
-  --low: #a06600;
-  --full: #c02323;
-  --paused: #6b3fc4;
+  --surface-2: #edeef0;
+  --line: #e2e3dd;
+  --line-strong: #c8cbc4;
+  --fg: #0c0e12;
+  --muted: #5d6470;
+  --accent: #1f5fe0;
+  --avail: #07794a;
+  --low: #8f5e00;
+  --full: #bd1f1f;
+  --paused: #5d37bd;
 }
 
 * {
@@ -67,32 +134,48 @@ html {
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  /*
+   * The body default is the data band, not 16px. Anything that forgets to set a size —
+   * a stray <p>, an empty state, a form hint — lands in the dense band instead of
+   * shouting at 16px next to 11px labels.
+   */
+  font-size: var(--fs-body);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 ::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-/* Every number in this interface is a measurement, so every number gets the same shape. */
+/*
+ * Every number in this interface is a measurement, so every number gets the same shape:
+ * mono, tabular, and slightly tighter than prose so a column of them lines up.
+ */
 .num {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-mono), ui-monospace, "Cascadia Mono", monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 
 /*
- * Micro-label. The interface has three type sizes: a figure, a sentence, and this. The
- * label is always uppercase and tracked out so it never competes with data for attention.
+ * Micro-label. Always uppercase and tracked out, so a label never competes with the value
+ * underneath it. This is the only place letter-spacing is allowed to be this loud.
  */
 .label {
-  font-size: 10px;
+  font-size: var(--fs-micro);
   line-height: 1.2;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   color: var(--muted);
 }
 
@@ -101,6 +184,17 @@ body {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 4px;
+}
+
+/* The panel you can act on: the border lifts, the surface does not. */
+.panel-hover {
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.panel-hover:hover {
+  border-color: var(--line-strong);
 }
 
 /*
@@ -122,6 +216,10 @@ body {
   transition: width 240ms ease;
 }
 
+/*
+ * The focus ring is the accent's primary job. Two pixels, offset by two, so it reads on a
+ * light row and a dark one without a shadow.
+ */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

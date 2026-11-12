@@ -11,12 +11,17 @@ const LINKS = [
   { href: "/status", label: "Status", adminOnly: true },
 ];
 
+/**
+ * Tabs, not links: every destination is the same height as the bar it sits in, and the
+ * active one is marked by a 2px rule on the shell's border rather than a colour. Colour
+ * on a nav item would spend the accent on decoration and compete with the seat states.
+ */
 export function NavLinks({ role }: { role?: Role | null }) {
   const pathname = usePathname();
   const links = LINKS.filter((link) => !link.adminOnly || role === "admin");
 
   return (
-    <nav aria-label="Sections" className="flex items-center gap-1 overflow-x-auto">
+    <nav aria-label="Sections" className="flex items-stretch overflow-x-auto">
       {links.map((link) => {
         const active =
           link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
@@ -25,7 +30,7 @@ export function NavLinks({ role }: { role?: Role | null }) {
             key={link.href}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`relative flex h-8 shrink-0 items-center px-2.5 text-[12px] transition-colors sm:h-14 ${
+            className={`relative flex h-8 shrink-0 items-center px-3 text-body transition-colors sm:h-14 ${
               active ? "text-fg" : "text-muted hover:text-fg"
             }`}
           >
@@ -33,7 +38,7 @@ export function NavLinks({ role }: { role?: Role | null }) {
             {active && (
               <span
                 aria-hidden
-                className="absolute inset-x-2 bottom-0 h-px bg-fg sm:-bottom-px"
+                className="absolute inset-x-0 bottom-0 h-0.5 bg-fg"
               />
             )}
           </Link>

@@ -16,7 +16,7 @@ function TermChip({ state }: { state?: Term["state"] }) {
         : "text-muted border-line";
   return (
     <span
-      className={`rounded-[2px] border px-1 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em] ${tone}`}
+      className={`label shrink-0 rounded-[2px] border px-1.5 py-[3px] ${tone}`}
     >
       {state}
     </span>
@@ -31,7 +31,7 @@ function TermChip({ state }: { state?: Term["state"] }) {
 function GatePill({ health }: { health: Health | null }) {
   if (!health) {
     return (
-      <span className="num text-[10px] text-full" title="API unreachable">
+      <span className="num text-caption text-full" title="API unreachable">
         api down
       </span>
     );
@@ -49,7 +49,7 @@ function GatePill({ health }: { health: Health | null }) {
 
   return (
     <span
-      className={`num hidden text-[10px] lg:inline ${tone}`}
+      className={`num hidden text-caption lg:inline ${tone}`}
       title={`mongo ${health.mongo} · redis ${health.redis}`}
     >
       {label}
@@ -57,6 +57,12 @@ function GatePill({ health }: { health: Health | null }) {
   );
 }
 
+/**
+ * The shell is a departure board: the term and its window are stacked label-over-value,
+ * the navigation is a row of tabs with a hard underline, and the claim path is stated in
+ * the footer. It is the same information as before, at a size you can read from a metre
+ * away — which is the distance a student is from a lecture-hall screen.
+ */
 export function TopBar({
   user,
   term,
@@ -68,30 +74,41 @@ export function TopBar({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
-        <Link href="/" className="flex items-center gap-2">
+      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5">
           {/* A filled square is the whole logo: a seat, occupied. */}
           <span
             aria-hidden
-            className="grid h-5 w-5 shrink-0 place-items-center rounded-[3px] border border-line-strong bg-surface-2"
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-[3px] border border-line-strong bg-surface-2"
           >
             <span className="h-1.5 w-1.5 rounded-[1px] bg-avail" />
           </span>
-          <span className="text-[14px] font-semibold tracking-tight">SeatLock</span>
+          <span className="font-mono text-caption font-medium uppercase tracking-[0.22em] text-fg">
+            Seatlock
+          </span>
         </Link>
 
-        <span className="hidden h-5 w-px bg-line sm:block" />
+        <span aria-hidden className="hidden h-6 w-px bg-line sm:block" />
 
-        <div className="hidden min-w-0 items-center gap-2 text-[11px] text-muted md:flex">
-          <span className="truncate text-fg">{term?.name ?? "no term"}</span>
-          <span aria-hidden>·</span>
-          <span className="truncate">{formatClosing(term)}</span>
+        <div className="hidden min-w-0 items-center gap-4 md:flex">
+          <div className="min-w-0">
+            <p className="label">Term</p>
+            <p className="truncate text-body leading-tight text-fg">
+              {term?.name ?? "no term"}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="label">Window</p>
+            <p className="truncate text-body leading-tight text-muted">
+              {formatClosing(term)}
+            </p>
+          </div>
           <TermChip state={term?.state} />
         </div>
 
         {/* DOM order keeps nav before the account controls on desktop; on narrow
             screens it moves to its own row instead of being clipped. */}
-        <div className="order-last -ml-2 w-full min-w-0 sm:order-none sm:ml-0 sm:w-auto">
+        <div className="order-last -ml-4 w-full min-w-0 sm:order-none sm:ml-0 sm:w-auto">
           <NavLinks role={user?.role} />
         </div>
 

@@ -64,7 +64,7 @@ export default async function RootLayout({
       >
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:text-fg"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-3 focus:py-2 focus:text-body focus:text-fg"
         >
           Skip to content
         </a>
@@ -73,23 +73,45 @@ export default async function RootLayout({
 
         <main
           id="main"
-          className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-6"
+          className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 lg:px-6 lg:py-6"
         >
           {children}
         </main>
 
-        <footer className="mx-auto w-full max-w-[1400px] border-t border-line px-4 py-4 lg:px-6">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-            <span>Seat counts refresh every 5&nbsp;s</span>
-            <span aria-hidden>·</span>
-            <span>Claims carry an idempotency key</span>
-            <span aria-hidden>·</span>
-            <span className="num">
-              {health
-                ? (STRATEGY_LABELS[health.strategy ?? ""] ?? health.strategy ?? "unknown")
-                : "api unreachable"}
-            </span>
-          </p>
+        {/*
+         * The footer states the two things a claim depends on and the one thing that
+         * changes between deployments: how fresh the counts are, what makes a retry safe,
+         * and which claim path is answering. Anything else here would be a link farm.
+         */}
+        <footer className="border-t border-line">
+          <div className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 lg:px-6">
+            <div className="flex items-center gap-2">
+              <span className="label">Live</span>
+              <span className="text-caption text-muted">
+                seat counts refresh every <span className="num text-fg">5 s</span>
+              </span>
+            </div>
+
+            <span aria-hidden className="hidden h-3 w-px bg-line sm:block" />
+
+            <div className="flex items-center gap-2">
+              <span className="label">Retries</span>
+              <span className="text-caption text-muted">
+                claims carry an idempotency key
+              </span>
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <span className="label">Claim path</span>
+              <span className="num text-caption text-fg">
+                {health
+                  ? (STRATEGY_LABELS[health.strategy ?? ""] ??
+                    health.strategy ??
+                    "unknown")
+                  : "api unreachable"}
+              </span>
+            </div>
+          </div>
         </footer>
       </body>
     </html>

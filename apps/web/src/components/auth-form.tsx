@@ -118,7 +118,7 @@ export function AuthForm({
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60"
+          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-body text-fg outline-none placeholder:text-muted focus:border-accent/60"
           placeholder="you@university.edu"
         />
       </div>
@@ -137,7 +137,7 @@ export function AuthForm({
             name="studentId"
             value={studentId}
             onChange={(e) => setStudentId(e.target.value)}
-            className="num h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60"
+            className="num h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-body text-fg outline-none placeholder:text-muted focus:border-accent/60"
             placeholder="S1000123"
           />
         </div>
@@ -157,7 +157,7 @@ export function AuthForm({
           autoComplete={isSignup ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none focus:border-accent/60"
+          className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-body text-fg outline-none focus:border-accent/60"
         />
       </div>
 
@@ -176,7 +176,7 @@ export function AuthForm({
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none focus:border-accent/60"
+            className="h-10 w-full rounded-[3px] border border-line bg-surface-2 px-2.5 text-body text-fg outline-none focus:border-accent/60"
           />
         </div>
       )}
@@ -184,11 +184,11 @@ export function AuthForm({
       {error && (
         <div
           role="alert"
-          className="rounded-sm border border-full/40 bg-full/10 px-2.5 py-2 text-[12px] text-full"
+          className="rounded-sm border border-full/40 bg-full/10 px-2.5 py-2 text-caption text-full"
         >
           <p>{error.message}</p>
           {error.detail && (
-            <p className="mt-1 text-[11px] text-muted">{error.detail}</p>
+            <p className="mt-1 text-caption text-muted">{error.detail}</p>
           )}
         </div>
       )}
@@ -196,7 +196,7 @@ export function AuthForm({
       <button
         type="submit"
         disabled={busy}
-        className="h-10 w-full rounded-[3px] bg-accent text-[13px] font-medium text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        className="h-10 w-full rounded-[3px] bg-accent text-body font-medium text-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {busy
           ? isSignup
@@ -215,7 +215,7 @@ export function AuthForm({
             setPassword("seatlock123");
             setError(null);
           }}
-          className="w-full text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline"
+          className="w-full text-caption text-muted underline-offset-2 hover:text-fg hover:underline"
         >
           Fill the demo student account
         </button>

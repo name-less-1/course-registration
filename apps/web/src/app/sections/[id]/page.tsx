@@ -122,7 +122,7 @@ export default async function SectionPage({
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <section aria-labelledby="seats-heading" className="panel p-4">
             <div className="mb-3 flex items-baseline justify-between">
               <h2 id="seats-heading" className="label">
@@ -133,61 +133,57 @@ export default async function SectionPage({
               </span>
             </div>
 
-            <div className="mt-3 grid gap-5 sm:grid-cols-[minmax(0,1fr)_144px]">
-              <div className="flex flex-col">
-                <div
-                  role="img"
-                  aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
-                  className="grid max-w-[380px] grid-cols-[repeat(auto-fill,minmax(10px,1fr))] gap-1"
-                >
-                  {Array.from({ length: cells }, (_, i) => (
-                    <span
-                      key={i}
-                      className={`h-[10px] w-[10px] rounded-[1px] border ${
-                        i < bookedShown
-                          ? "border-fg/25 bg-fg/30"
-                          : "border-avail/45 bg-avail/15"
-                      }`}
-                    />
-                  ))}
-                </div>
-
-                <div className="mt-auto flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
-                  <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
-                    <span className="h-[10px] w-[10px] rounded-[1px] border border-fg/25 bg-fg/30" />
-                    taken
-                  </span>
-                  <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
-                    <span className="h-[10px] w-[10px] rounded-[1px] border border-avail/45 bg-avail/15" />
-                    free
-                  </span>
-                  {section.capacity > SEAT_MAP_LIMIT && (
-                    <span className="ml-auto text-micro uppercase tracking-[0.13em] text-muted">
-                      showing the first {SEAT_MAP_LIMIT} of {section.capacity}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <dl className="flex justify-between gap-4 border-line sm:block sm:divide-y sm:divide-line sm:border-l sm:pl-5 sm:text-right">
-                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
-                  <dt className="label">Free</dt>
-                  <dd className={`num text-head leading-tight ${SEAT_TONE[seats]}`}>
-                    {section.available}
-                  </dd>
-                </div>
-                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
-                  <dt className="label">Taken</dt>
-                  <dd className="num text-head leading-tight">{section.seatsBooked}</dd>
-                </div>
-                <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
-                  <dt className="label">Capacity</dt>
-                  <dd className="num text-head leading-tight text-muted">
-                    {section.capacity}
-                  </dd>
-                </div>
-              </dl>
+            <div
+              role="img"
+              aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
+              className="mt-3 grid max-w-[620px] grid-cols-[repeat(auto-fill,minmax(12px,1fr))] gap-1.5"
+            >
+              {Array.from({ length: cells }, (_, i) => (
+                <span
+                  key={i}
+                  className={`h-3 w-3 rounded-[1px] border ${
+                    i < bookedShown
+                      ? "border-fg/25 bg-fg/30"
+                      : "border-avail/45 bg-avail/15"
+                  }`}
+                />
+              ))}
             </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
+              <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
+                <span className="h-3 w-3 rounded-[1px] border border-fg/25 bg-fg/30" />
+                taken
+              </span>
+              <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
+                <span className="h-3 w-3 rounded-[1px] border border-avail/45 bg-avail/15" />
+                free
+              </span>
+              {section.capacity > SEAT_MAP_LIMIT && (
+                <span className="ml-auto text-micro uppercase tracking-[0.13em] text-muted">
+                  showing the first {SEAT_MAP_LIMIT} of {section.capacity}
+                </span>
+              )}
+            </div>
+
+            <dl className="mt-4 grid grid-cols-3 divide-x divide-line border-t border-line pt-3">
+              <div className="pr-4">
+                <dt className="label">Free</dt>
+                <dd className={`num mt-1 text-head leading-none ${SEAT_TONE[seats]}`}>
+                  {section.available}
+                </dd>
+              </div>
+              <div className="px-4">
+                <dt className="label">Taken</dt>
+                <dd className="num mt-1 text-head leading-none">{section.seatsBooked}</dd>
+              </div>
+              <div className="pl-4">
+                <dt className="label">Capacity</dt>
+                <dd className="num mt-1 text-head leading-none text-muted">
+                  {section.capacity}
+                </dd>
+              </div>
+            </dl>
           </section>
 
           <section aria-labelledby="meets-heading" className="panel p-4">
@@ -231,7 +227,7 @@ export default async function SectionPage({
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
           <div className="panel p-4">
             <div className="flex items-baseline justify-between">
               <span className="label">Availability</span>

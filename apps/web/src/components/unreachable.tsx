@@ -14,40 +14,41 @@ export function Unreachable({
   what?: string;
   retryHref?: string;
 }) {
-  const row = "flex items-center justify-between py-2";
+  const row = "flex items-center justify-between gap-4 py-2";
   return (
-    <div className="mx-auto max-w-xl rounded-md border border-line bg-surface p-6">
-      <h1 className="text-[15px] font-medium">{what} could not load</h1>
-      <p className="mt-2 text-[13px] text-muted">
+    <div className="mx-auto max-w-xl">
+      <p className="label">Unreachable · not empty</p>
+      <h1 className="mt-2 text-head font-medium text-fg">{what} could not load</h1>
+      <p className="mt-2 max-w-lg text-body leading-relaxed text-muted">
         The API did not answer, so there is nothing truthful to show here. This is not an
         empty result — retrying is the only honest option.
       </p>
 
-      <dl className="mt-4 divide-y divide-line border-y border-line text-[12px]">
+      <dl className="mt-5 divide-y divide-line border-y border-line text-caption">
         <div className={row}>
-          <dt className="text-muted">API</dt>
-          <dd className={health ? "num text-avail" : "num text-full"}>
+          <dt className="label">API</dt>
+          <dd className={`num ${health ? "text-avail" : "text-full"}`}>
             {health ? "reachable" : "unreachable"}
           </dd>
         </div>
         <div className={row}>
-          <dt className="text-muted">MongoDB</dt>
+          <dt className="label">MongoDB</dt>
           <dd className="num text-fg">{health?.mongo ?? "unknown"}</dd>
         </div>
         <div className={row}>
-          <dt className="text-muted">Redis</dt>
+          <dt className="label">Redis</dt>
           <dd className="num text-fg">{health?.redis ?? "unknown"}</dd>
         </div>
       </dl>
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="mt-5 flex items-center gap-4">
         <Link
           href={retryHref}
-          className="rounded-sm border border-accent/50 bg-accent/10 px-3 py-1.5 text-[12px] text-accent hover:bg-accent/20"
+          className="inline-flex h-8 items-center rounded-[3px] bg-accent px-3 text-caption font-medium text-bg transition-opacity hover:opacity-90"
         >
           Retry
         </Link>
-        <Link href="/status" className="text-[12px] text-muted hover:text-fg">
+        <Link href="/status" className="text-caption text-muted hover:text-fg">
           Open status →
         </Link>
       </div>

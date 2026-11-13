@@ -32,26 +32,21 @@ export function AuthShell({
   footer: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto grid max-w-[980px] gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-16 lg:py-20">
+    <div className="mx-auto grid max-w-[980px] gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-16 lg:py-14">
       <section className="order-2 min-w-0 lg:order-1">
-        <p className="label">SeatLock</p>
-        <h1 className="mt-2 max-w-md text-[30px] font-medium leading-[1.1] tracking-[-0.03em]">
-          {title}
-        </h1>
-        <p className="mt-3 max-w-md text-[13px] leading-relaxed text-muted">{lede}</p>
+        <p className="label">SeatLock · sign-in</p>
+        <h1 className="mt-3 max-w-md text-display font-medium text-fg">{title}</h1>
+        <p className="mt-3 max-w-md text-body leading-relaxed text-muted">{lede}</p>
 
         <ul className="mt-10 max-w-md divide-y divide-line border-y border-line">
           {FACTS.map((fact, index) => (
-            <li
-              key={fact.title}
-              className="grid grid-cols-[26px_minmax(0,1fr)] gap-3 py-3.5"
-            >
-              <span className="num pt-px text-[10px] text-muted">
+            <li key={fact.title} className="grid grid-cols-[26px_minmax(0,1fr)] gap-3 py-3.5">
+              <span className="num pt-px text-micro text-muted">
                 {String(index + 1).padStart(2, "0")}
               </span>
               <div>
-                <p className="text-[12px] text-fg">{fact.title}</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-muted">{fact.detail}</p>
+                <p className="text-body text-fg">{fact.title}</p>
+                <p className="mt-1 text-caption leading-relaxed text-muted">{fact.detail}</p>
               </div>
             </li>
           ))}
@@ -60,8 +55,8 @@ export function AuthShell({
 
       <section className="order-1 min-w-0 lg:order-2">
         <div className="panel p-5">{children}</div>
-        <p className="mt-3 text-center text-[12px] text-muted">{footer}</p>
-        <p className="mt-6 text-center text-[11px] text-muted">
+        <p className="mt-3 text-center text-caption text-muted">{footer}</p>
+        <p className="mt-6 text-center text-caption text-muted">
           <Link href="/" className="hover:text-fg">
             ← Back to the catalogue
           </Link>

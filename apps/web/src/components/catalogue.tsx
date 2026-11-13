@@ -374,50 +374,50 @@ export function Catalogue({
         <section aria-labelledby="catalogue-heading" className="min-w-0">
           {/* Masthead: the term, the size of the catalogue, and the numbers that decide
               whether a student is going to have a good afternoon. */}
-          <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-4">
+          <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-b border-line pb-5">
             <div className="min-w-0">
               <p className="label">
                 {term ? `${term.name} · ${term.state}` : "Catalogue"}
               </p>
               <h1
                 id="catalogue-heading"
-                className="mt-1.5 text-[26px] font-medium leading-none tracking-[-0.025em]"
+                className="mt-2 text-display font-medium"
               >
                 Catalogue
               </h1>
-              <p className="mt-2 text-[12px] text-muted">
+              <p className="mt-2 text-body text-muted">
                 {reachable
                   ? `${sections.length} sections · ${courseCount} courses · ${departments.length} departments`
                   : "the API did not answer — retrying"}
               </p>
             </div>
 
-            <dl className="flex shrink-0 gap-7">
+            <dl className="flex shrink-0 gap-8">
               <div>
                 <dt className="label">Seats free</dt>
-                <dd className="num mt-1 text-[19px] leading-none">
+                <dd className="num mt-1.5 text-head leading-none">
                   {totals.free.toLocaleString("en-GB")}
-                  <span className="text-[11px] text-muted">
+                  <span className="text-lead text-muted">
                     /{totals.capacity.toLocaleString("en-GB")}
                   </span>
                 </dd>
               </div>
               <div>
                 <dt className="label">High demand</dt>
-                <dd className={`num mt-1 text-[19px] leading-none ${totals.hot ? "text-low" : "text-muted"}`}>
+                <dd className={`num mt-1.5 text-head leading-none ${totals.hot ? "text-low" : "text-muted"}`}>
                   {totals.hot}
                 </dd>
               </div>
               <div>
                 <dt className="label">Full</dt>
-                <dd className={`num mt-1 text-[19px] leading-none ${totals.full ? "text-full" : "text-muted"}`}>
+                <dd className={`num mt-1.5 text-head leading-none ${totals.full ? "text-full" : "text-muted"}`}>
                   {totals.full}
                 </dd>
               </div>
             </dl>
           </header>
 
-          <div className="sticky top-0 z-20 -mx-4 mt-4 border-b border-line bg-bg/90 px-4 py-2 backdrop-blur lg:top-14 lg:-mx-6 lg:px-6">
+          <div className="sticky top-0 z-20 -mx-4 mt-5 border-b border-line bg-bg/90 px-4 py-2.5 backdrop-blur lg:top-14 lg:-mx-6 lg:px-6">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-0 basis-full sm:basis-0 sm:flex-1">
                 <input
@@ -426,9 +426,9 @@ export function Catalogue({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search code, title, instructor, room"
                   aria-label="Search sections"
-                  className="h-9 w-full rounded-[3px] border border-line bg-surface pl-3 pr-9 text-[13px] text-fg outline-none placeholder:text-muted focus:border-accent/60 sm:max-w-sm"
+                  className="h-10 w-full rounded-[3px] border border-line bg-surface pl-3 pr-9 text-body text-fg outline-none placeholder:text-muted focus:border-accent/60 sm:max-w-sm"
                 />
-                <kbd className="num pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[2px] border border-line px-1 text-[10px] text-muted">
+                <kbd className="num pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[2px] border border-line px-1.5 py-0.5 text-micro text-muted">
                   /
                 </kbd>
               </div>
@@ -437,7 +437,7 @@ export function Catalogue({
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 aria-label="Filter by department"
-                className="h-9 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-[12px] text-fg outline-none focus:border-accent/60"
+                className="h-10 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-body text-fg outline-none focus:border-accent/60"
               >
                 <option value="all">All departments</option>
                 {departments.map((d) => (
@@ -451,14 +451,14 @@ export function Catalogue({
                 value={sort}
                 onChange={(e) => setSort(e.target.value as Sort)}
                 aria-label="Sort sections"
-                className="h-9 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-[12px] text-fg outline-none focus:border-accent/60"
+                className="h-10 min-w-0 flex-none rounded-[3px] border border-line bg-surface px-2 text-body text-fg outline-none focus:border-accent/60"
               >
                 <option value="code">Course code</option>
                 <option value="availability">Most seats</option>
                 <option value="credits">Credits</option>
               </select>
 
-              <label className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] px-1 text-[12px] text-muted">
+              <label className="flex h-10 cursor-pointer items-center gap-2 rounded-[3px] border border-line px-2.5 text-body text-muted transition-colors has-checked:border-line-strong has-checked:text-fg">
                 <input
                   type="checkbox"
                   checked={hideFull}
@@ -468,7 +468,7 @@ export function Catalogue({
                 Hide full
               </label>
 
-              <div className="num ml-auto hidden items-center gap-2 text-[11px] sm:flex">
+              <div className="num ml-auto hidden items-center gap-2 text-caption sm:flex">
                 <span className={pollFailed ? "text-low" : "text-muted"}>
                   {pollFailed ? "stale" : `updated ${secondsAgo}s ago`}
                 </span>
@@ -484,7 +484,7 @@ export function Catalogue({
           </div>
 
           <div className="mt-3 overflow-hidden rounded-[4px] border border-line bg-surface">
-            <div className="label hidden grid-cols-[64px_minmax(0,1fr)_92px_92px] gap-x-3 border-b border-line px-3 py-2 md:grid">
+            <div className="label hidden grid-cols-[56px_minmax(0,1fr)_104px_104px] gap-x-3 border-b border-line px-3.5 py-2 md:grid">
               <span>#</span>
               <span>Section</span>
               <span className="text-right">Seats free</span>
@@ -501,26 +501,26 @@ export function Catalogue({
                 >
                   {/* Course band: identity and aggregate, so five sections of one course
                       read as one choice with five times, not five unrelated rows. */}
-                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 bg-surface-2 px-3 py-2.5">
-                    <span className="num text-[17px] font-medium leading-none tracking-[-0.03em]">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line bg-surface-2 px-3.5 py-3 first:border-t-0">
+                    <span className="num text-head font-medium leading-none">
                       {group.course.code}
                     </span>
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="truncate text-[13px] text-fg">
+                        <span className="truncate text-lead leading-tight text-fg">
                           {group.course.title}
                         </span>
                         {group.hot && (
                           <span
-                            className="shrink-0 rounded-[2px] border border-low/40 px-1 text-[9px] uppercase tracking-[0.12em] text-low"
+                            className="label shrink-0 text-low"
                             title="High-demand section (the seeded 80/20 skew)"
                           >
                             hot
                           </span>
                         )}
                       </div>
-                      <p className="label mt-1 truncate">
+                      <p className="label mt-1.5 truncate">
                         {group.course.department} · {group.course.credits} cr
                         <span className="hidden sm:inline">
                           {" "}
@@ -530,14 +530,14 @@ export function Catalogue({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-3">
                       <div className="text-right">
-                        <span className={`num text-[15px] leading-none ${SEAT_TONE[free]}`}>
+                        <span className={`num text-lead leading-none ${SEAT_TONE[free]}`}>
                           {group.available}
                         </span>
-                        <span className="num text-[10px] text-muted">/{group.capacity}</span>
+                        <span className="num text-micro text-muted">/{group.capacity}</span>
                       </div>
-                      <span className="meter h-[4px] w-14 bg-line-strong/40">
+                      <span className="meter h-[4px] w-16 bg-line-strong">
                         <span
                           className={SEAT_FILL[free]}
                           style={{ width: pct(group.capacity - group.available, group.capacity) }}
@@ -557,6 +557,16 @@ export function Catalogue({
                       const isActive = active === index;
                       const isHovered = hovered === section.id;
                       const label = ordinals.get(section.id) ?? "L??";
+                      // The status edge is the row's only coloured ornament, and only when
+                      // there is something to say: amber for few seats, red for none, green
+                      // for a seat you hold. A healthy row has no edge at all.
+                      const edge = isRegistered
+                        ? "bg-avail"
+                        : seats === "full"
+                          ? "bg-full"
+                          : seats === "low"
+                            ? "bg-low"
+                            : "bg-transparent";
 
                       return (
                         <li
@@ -565,38 +575,43 @@ export function Catalogue({
                           onMouseEnter={() => setHovered(section.id)}
                           onMouseLeave={() => setHovered((id) => (id === section.id ? null : id))}
                           aria-current={isActive ? "true" : undefined}
-                          className={`grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line/60 py-2 pl-3 pr-3 transition-colors first:border-t-0 md:grid-cols-[64px_minmax(0,1fr)_92px_92px] ${
-                            isActive
-                              ? "bg-surface-2 shadow-[inset_2px_0_0_var(--accent)]"
-                              : isHovered
-                                ? "bg-surface-2/70"
-                                : ""
+                          className={`relative grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line/60 py-2 pl-3.5 pr-3 transition-colors first:border-t-0 md:grid-cols-[56px_minmax(0,1fr)_104px_104px] ${
+                            isActive ? "bg-surface-2" : isHovered ? "bg-surface-2/60" : ""
                           }`}
                         >
+                          <span
+                            aria-hidden
+                            className={`absolute inset-y-0 left-0 w-[2px] ${edge}`}
+                          />
+
                           <Link href={`/sections/${section.id}`} className="group block">
-                            <span className="num block text-[9px] leading-tight tracking-[0.04em] text-muted">
+                            <span className="num block text-micro leading-tight text-muted">
                               {section.course.code}
                             </span>
-                            <span className="num block text-[12px] leading-tight text-fg group-hover:text-accent">
+                            <span
+                              className={`num block text-body leading-tight group-hover:text-accent ${
+                                isActive ? "text-accent" : "text-fg"
+                              }`}
+                            >
                               {label}
                             </span>
                           </Link>
 
                           <div className="min-w-0">
                             <div className="flex items-baseline gap-x-1.5">
-                              <span className="num whitespace-nowrap text-[11px] text-fg sm:text-[12px]">
+                              <span className="num whitespace-nowrap text-body text-fg">
                                 {(section.schedule.days ?? []).join("/")}{" "}
                                 {section.schedule.start && section.schedule.end
                                   ? `${section.schedule.start}–${section.schedule.end}`
                                   : ""}
                               </span>
                               {section.schedule.room && (
-                                <span className="num hidden shrink-0 text-[11px] text-muted sm:inline">
+                                <span className="num hidden shrink-0 text-caption text-muted sm:inline">
                                   · {section.schedule.room}
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption leading-tight text-muted">
                               <span className="min-w-0 truncate">{section.instructor}</span>
                               {conflicts.length > 0 && (
                                 <span className="shrink-0 text-low">
@@ -610,14 +625,14 @@ export function Catalogue({
                           </div>
 
                           <div className="hidden text-right md:block">
-                            <span className={`num text-[12px] ${SEAT_TONE[seats]}`}>
+                            <span className={`num text-body ${SEAT_TONE[seats]}`}>
                               {section.available}
-                              <span className="text-[10px] text-muted">/{section.capacity}</span>
+                              <span className="text-caption text-muted">/{section.capacity}</span>
                             </span>
                             <SeatMeter
                               available={section.available}
                               capacity={section.capacity}
-                              className="ml-auto mt-1 h-[4px] w-[72px] bg-line-strong/40"
+                              className="ml-auto mt-1.5 h-[3px] w-[88px] bg-line-strong/40"
                             />
                           </div>
 
@@ -643,7 +658,7 @@ export function Catalogue({
 
             {rows.length === 0 && (
               <div className="px-3 py-16 text-center">
-                <p className="text-[13px] text-fg">No sections match these filters.</p>
+                <p className="text-body text-fg">No sections match these filters.</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -651,7 +666,7 @@ export function Catalogue({
                     setDepartment("all");
                     setHideFull(false);
                   }}
-                  className="mt-2 text-[12px] text-accent hover:underline"
+                  className="mt-2 text-caption text-accent hover:underline"
                 >
                   Clear filters
                 </button>
@@ -659,12 +674,12 @@ export function Catalogue({
             )}
           </div>
 
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-            <span>
+          <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption text-muted">
+            <span className="flex items-center gap-1">
               <kbd className="num rounded-[2px] border border-line px-1">j</kbd>
-              <kbd className="num ml-0.5 rounded-[2px] border border-line px-1">k</kbd> move
+              <kbd className="num rounded-[2px] border border-line px-1">k</kbd> move
             </span>
-            <span>
+            <span className="flex items-center gap-1">
               <kbd className="num rounded-[2px] border border-line px-1">↵</kbd> claim
             </span>
             <span className="hidden sm:inline">point at a section to preview it on your week</span>
@@ -683,10 +698,10 @@ export function Catalogue({
               previewClash={previewClash}
             />
 
-            <div className="panel px-3 py-2.5">
+            <div className="panel px-3.5 py-3">
               <div className="flex items-baseline justify-between">
                 <span className="label">Credits</span>
-                <span className={`num text-[12px] ${overCeiling ? "text-low" : "text-fg"}`}>
+                <span className={`num text-body ${overCeiling ? "text-low" : "text-fg"}`}>
                   {credits}
                   <span className="text-muted">/{CREDITS_CEILING}</span>
                 </span>
@@ -698,14 +713,14 @@ export function Catalogue({
                 />
               </span>
               {overCeiling && (
-                <p className="mt-2 text-[11px] leading-relaxed text-low">
+                <p className="mt-2 text-caption leading-relaxed text-low">
                   Above a typical full load. Registration is not blocked — the rule is
                   advisory.
                 </p>
               )}
               <Link
                 href="/schedule"
-                className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11px] text-muted transition-colors hover:text-fg"
+                className="mt-3 flex items-center justify-between border-t border-line pt-2.5 text-caption text-muted transition-colors hover:text-fg"
               >
                 <span>Open my week</span>
                 <span aria-hidden>→</span>
@@ -738,7 +753,7 @@ function ClaimButton({
   onClaim: () => void;
 }) {
   const base =
-    "inline-flex h-6 w-[80px] items-center justify-center rounded-[3px] border px-2 text-[11px] font-medium transition-colors disabled:cursor-not-allowed";
+    "inline-flex h-8 w-24 items-center justify-center rounded-[3px] border px-2 text-caption font-medium transition-colors disabled:cursor-not-allowed";
 
   if (registered) {
     return (
@@ -767,7 +782,7 @@ function ClaimButton({
 
   if (section.available <= 0 || outcome?.kind === "full") {
     return (
-      <span className={`${base} border-full/35 bg-full/10 text-full`}>Full</span>
+      <span className={`${base} animate-rise border-full/35 bg-full/10 text-full`}>Full</span>
     );
   }
 

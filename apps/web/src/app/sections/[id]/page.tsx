@@ -83,7 +83,7 @@ export default async function SectionPage({
 
   return (
     <div className="mx-auto max-w-[1080px] space-y-6">
-      <nav aria-label="Breadcrumb" className="text-[11px] text-muted">
+      <nav aria-label="Breadcrumb" className="text-caption text-muted">
         <Link href="/" className="hover:text-fg">
           Catalogue
         </Link>
@@ -106,18 +106,18 @@ export default async function SectionPage({
               </>
             )}
           </p>
-          <h1 className="num mt-1.5 text-[32px] font-medium leading-none tracking-[-0.03em]">
+          <h1 className="num mt-2 text-display font-medium">
             {section.course.code}
           </h1>
-          <p className="mt-2 text-[15px] leading-snug text-fg">{section.course.title}</p>
-          <p className="mt-1 text-[12px] text-muted">{section.instructor}</p>
+          <p className="mt-2 text-lead leading-snug text-fg">{section.course.title}</p>
+          <p className="mt-1 text-body text-muted">{section.instructor}</p>
         </div>
 
         <div className="shrink-0 text-right">
-          <p className={`num text-[34px] leading-none tracking-[-0.03em] ${SEAT_TONE[seats]}`}>
+          <p className={`num text-display leading-none ${SEAT_TONE[seats]}`}>
             {section.available}
           </p>
-          <p className="label mt-1.5">of {section.capacity} seats free</p>
+          <p className="label mt-2">of {section.capacity} seats free</p>
         </div>
       </header>
 
@@ -128,13 +128,13 @@ export default async function SectionPage({
               <h2 id="seats-heading" className="label">
                 Seats
               </h2>
-              <span className="num text-[11px] text-muted">
+              <span className="num text-caption text-muted">
                 {section.seatsBooked} taken · {section.available} free
               </span>
             </div>
 
             <div className="mt-3 grid gap-5 sm:grid-cols-[minmax(0,1fr)_144px]">
-              <div>
+              <div className="flex flex-col">
                 <div
                   role="img"
                   aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
@@ -145,24 +145,24 @@ export default async function SectionPage({
                       key={i}
                       className={`h-[10px] w-[10px] rounded-[1px] border ${
                         i < bookedShown
-                          ? "border-line-strong bg-line-strong"
-                          : "border-avail/35 bg-avail/10"
+                          ? "border-fg/25 bg-fg/30"
+                          : "border-avail/45 bg-avail/15"
                       }`}
                     />
                   ))}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
-                  <span className="flex items-center gap-1.5 text-[10px] text-muted">
-                    <span className="h-[10px] w-[10px] rounded-[1px] border border-line-strong bg-line-strong" />
+                <div className="mt-auto flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
+                  <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
+                    <span className="h-[10px] w-[10px] rounded-[1px] border border-fg/25 bg-fg/30" />
                     taken
                   </span>
-                  <span className="flex items-center gap-1.5 text-[10px] text-muted">
-                    <span className="h-[10px] w-[10px] rounded-[1px] border border-avail/35 bg-avail/10" />
+                  <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
+                    <span className="h-[10px] w-[10px] rounded-[1px] border border-avail/45 bg-avail/15" />
                     free
                   </span>
                   {section.capacity > SEAT_MAP_LIMIT && (
-                    <span className="ml-auto text-[10px] text-muted">
+                    <span className="ml-auto text-micro uppercase tracking-[0.13em] text-muted">
                       showing the first {SEAT_MAP_LIMIT} of {section.capacity}
                     </span>
                   )}
@@ -172,17 +172,17 @@ export default async function SectionPage({
               <dl className="flex justify-between gap-4 border-line sm:block sm:divide-y sm:divide-line sm:border-l sm:pl-5 sm:text-right">
                 <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
                   <dt className="label">Free</dt>
-                  <dd className={`num text-[20px] leading-tight ${SEAT_TONE[seats]}`}>
+                  <dd className={`num text-head leading-tight ${SEAT_TONE[seats]}`}>
                     {section.available}
                   </dd>
                 </div>
                 <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
                   <dt className="label">Taken</dt>
-                  <dd className="num text-[20px] leading-tight">{section.seatsBooked}</dd>
+                  <dd className="num text-head leading-tight">{section.seatsBooked}</dd>
                 </div>
                 <div className="sm:py-2 sm:first:pt-0 sm:last:pb-0">
                   <dt className="label">Capacity</dt>
-                  <dd className="num text-[20px] leading-tight text-muted">
+                  <dd className="num text-head leading-tight text-muted">
                     {section.capacity}
                   </dd>
                 </div>
@@ -197,13 +197,13 @@ export default async function SectionPage({
             <dl className="mt-3 grid grid-cols-3 divide-x divide-line">
               <div className="pr-3">
                 <dt className="label">Days</dt>
-                <dd className="num mt-1 text-[13px] text-fg">
+                <dd className="num mt-1 text-body text-fg">
                   {(section.schedule.days ?? []).join(" · ") || "—"}
                 </dd>
               </div>
               <div className="px-3">
                 <dt className="label">Time</dt>
-                <dd className="num mt-1 text-[13px] text-fg">
+                <dd className="num mt-1 text-body text-fg">
                   {section.schedule.start && section.schedule.end
                     ? `${section.schedule.start}–${section.schedule.end}`
                     : "—"}
@@ -211,7 +211,7 @@ export default async function SectionPage({
               </div>
               <div className="pl-3">
                 <dt className="label">Room</dt>
-                <dd className="num mt-1 text-[13px] text-fg">
+                <dd className="num mt-1 text-body text-fg">
                   {section.schedule.room ?? "—"}
                 </dd>
               </div>
@@ -219,7 +219,7 @@ export default async function SectionPage({
 
             {mySections.length > 0 && (
               <p
-                className={`mt-3 border-t border-line pt-2.5 text-[11px] ${
+                className={`mt-3 border-t border-line pt-2.5 text-caption ${
                   clashes.length > 0 ? "text-low" : "text-muted"
                 }`}
               >
@@ -235,12 +235,12 @@ export default async function SectionPage({
           <div className="panel p-4">
             <div className="flex items-baseline justify-between">
               <span className="label">Availability</span>
-              <span className={`num text-[13px] ${SEAT_TONE[seats]}`}>
+              <span className={`num text-body ${SEAT_TONE[seats]}`}>
                 {section.available}
-                <span className="text-[10px] text-muted">/{section.capacity}</span>
+                <span className="text-caption text-muted">/{section.capacity}</span>
               </span>
             </div>
-            <span className="meter mt-2 block h-[4px] bg-line-strong/40">
+            <span className="meter mt-2 block h-[4px] bg-line-strong">
               <span
                 className={SEAT_FILL[seats]}
                 style={{
@@ -266,7 +266,7 @@ export default async function SectionPage({
               />
             </div>
 
-            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+            <p className="mt-3 text-caption leading-relaxed text-muted">
               One seat per student per section. A retried claim carries the same
               idempotency key, so it can never book twice.
             </p>

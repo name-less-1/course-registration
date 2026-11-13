@@ -60,4 +60,18 @@ test.describe("session", () => {
     await expect(page.getByRole("heading", { name: "This process" })).toBeVisible();
     await expect(page.getByRole("link", { name: "/api/v1/metrics" })).toBeVisible();
   });
+
+  // The other half of the gate: the student test above proves the surface is hidden and
+  // 404s, this one proves it is actually reachable by the role that owns it — a gate that
+  // refuses everyone would pass the first test and fail the product.
+  test("an admin is offered the status page and can open it", async ({ page }) => {
+    await signIn(page, "admin@seatlock.test", "seatlock123");
+
+    const link = page.getByRole("link", { name: "Status", exact: true });
+    await expect(link).toBeVisible();
+    await link.click();
+
+    await expect(page).toHaveURL(/\/status$/);
+    await expect(page.getByRole("heading", { name: "Status" })).toBeVisible();
+  });
 });

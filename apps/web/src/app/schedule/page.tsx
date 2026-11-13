@@ -50,10 +50,8 @@ export default async function SchedulePage() {
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-4">
         <div className="min-w-0">
           <p className="label">{term ? `${term.name} · ${term.state}` : "Your week"}</p>
-          <h1 className="mt-1.5 text-[26px] font-medium leading-none tracking-[-0.025em]">
-            My week
-          </h1>
-          <p className="mt-2 text-[12px] text-muted">
+          <h1 className="mt-2 text-display font-medium text-fg">My week</h1>
+          <p className="mt-2 max-w-xl text-body leading-relaxed text-muted">
             {registered.length === 0
               ? "Nothing claimed yet — the grid is built from real section times."
               : `Built from the real meeting times of ${registered.length} claimed section${
@@ -66,23 +64,25 @@ export default async function SchedulePage() {
           <dl className="flex gap-7">
             <div>
               <dt className="label">Sections</dt>
-              <dd className="num mt-1 text-[19px] leading-none">{registered.length}</dd>
+              <dd className="num mt-1.5 text-head leading-none">{registered.length}</dd>
             </div>
             <div>
               <dt className="label">Credits</dt>
-              <dd className={`num mt-1 text-[19px] leading-none ${over ? "text-low" : ""}`}>
+              <dd
+                className={`num mt-1.5 text-head leading-none ${over ? "text-low" : ""}`}
+              >
                 {credits}
-                <span className="text-[11px] text-muted">/{CREDITS_CEILING}</span>
+                <span className="text-caption text-muted">/{CREDITS_CEILING}</span>
               </dd>
             </div>
             <div>
               <dt className="label">Contact h</dt>
-              <dd className="num mt-1 text-[19px] leading-none">{contactHours}</dd>
+              <dd className="num mt-1.5 text-head leading-none">{contactHours}</dd>
             </div>
           </dl>
           <Link
             href="/"
-            className="flex h-9 items-center rounded-[3px] border border-accent/40 px-3 text-[12px] text-accent transition-colors hover:border-accent hover:bg-accent/10"
+            className="flex h-8 items-center rounded-[3px] border border-accent/40 px-3 text-caption text-accent transition-colors hover:border-accent hover:bg-accent/10"
           >
             Claim another section
           </Link>
@@ -90,16 +90,16 @@ export default async function SchedulePage() {
       </header>
 
       {credits > CREDITS_CEILING && (
-        <p className="rounded-sm border border-low/40 bg-low/10 px-3 py-2 text-[12px] text-low">
+        <p className="rounded-[3px] border border-low/40 bg-low/10 px-3 py-2 text-caption text-low">
           {credits} credits is above a typical full load ({CREDITS_CEILING}). The registrar
           rule is advisory here — nothing was blocked.
         </p>
       )}
 
       {clashes.length > 0 && (
-        <div className="rounded-sm border border-full/40 bg-full/10 px-3 py-2 text-[12px] text-full">
+        <div className="rounded-[3px] border border-full/40 bg-full/10 px-3 py-2 text-caption text-full">
           <p className="font-medium">Overlapping sections in your registration</p>
-          <ul className="mt-1 space-y-0.5 text-[11px]">
+          <ul className="mt-1 space-y-0.5 text-caption">
             {clashes.map(({ section, other }) => (
               <li key={`${section.id}-${other.id}`}>
                 <span className="num">{section.course.code}</span> overlaps{" "}
@@ -112,15 +112,15 @@ export default async function SchedulePage() {
       )}
 
       {registered.length === 0 ? (
-        <div className="rounded-md border border-dashed border-line px-6 py-16 text-center">
-          <p className="text-[14px] text-fg">You have not claimed a section yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-[12px] leading-relaxed text-muted">
+        <div className="rounded-[3px] border border-dashed border-line px-6 py-16 text-center">
+          <p className="text-lead text-fg">You have not claimed a section yet</p>
+          <p className="mx-auto mt-1 max-w-sm text-caption leading-relaxed text-muted">
             The week is built from real section times, so it stays empty until the API has
             something to put in it.
           </p>
           <Link
             href="/"
-            className="mt-4 inline-block rounded-sm border border-accent/50 bg-accent/10 px-3 py-1.5 text-[12px] text-accent hover:bg-accent/20"
+            className="mt-4 inline-flex h-8 items-center rounded-[3px] bg-accent px-3 text-caption font-medium text-bg transition-opacity hover:opacity-90"
           >
             Open the catalogue
           </Link>
@@ -134,7 +134,7 @@ export default async function SchedulePage() {
               <h2 id="registered-heading" className="label">
                 Registered sections
               </h2>
-              <span className="num text-[10px] text-muted">
+              <span className="num text-micro text-muted">
                 {registered.length} active
               </span>
             </div>
@@ -155,30 +155,30 @@ export default async function SchedulePage() {
                   >
                     <Link
                       href={`/sections/${section.id}`}
-                      className="num text-[12px] font-medium text-fg hover:text-accent"
+                      className="num text-body font-medium text-fg hover:text-accent"
                     >
                       {section.course.code}
                     </Link>
                     <div className="min-w-0">
                       <Link
                         href={`/sections/${section.id}`}
-                        className="block truncate text-[13px] text-fg hover:text-accent"
+                        className="block truncate text-body text-fg hover:text-accent"
                       >
                         {section.course.title}
                       </Link>
                       <span className="label mt-0.5 block">{section.course.department}</span>
                       {/* One line on a phone: the columns that do not fit are folded in. */}
-                      <span className="num mt-1 block text-[11px] text-muted md:hidden">
+                      <span className="num mt-1 block text-caption text-muted md:hidden">
                         {scheduleLabel(section.schedule)} · {section.instructor}
                       </span>
                     </div>
-                    <span className="num hidden truncate text-[11px] text-muted md:block">
+                    <span className="num hidden truncate text-caption text-muted md:block">
                       {scheduleLabel(section.schedule)}
                     </span>
-                    <span className="hidden truncate text-[11px] text-muted md:block">
+                    <span className="hidden truncate text-caption text-muted md:block">
                       {section.instructor}
                     </span>
-                    <span className="num text-right text-[12px] text-fg">
+                    <span className="num text-right text-body text-fg">
                       {section.course.credits}
                     </span>
                   </li>

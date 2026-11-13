@@ -97,7 +97,7 @@ They are listed as future work. Scope is the enemy.
   not a `500` from a second, uncaught `ZodError` class
 - [x] JWT access + refresh, httpOnly cookies; RBAC enforced server-side
 - [ ] Tests: unit + integration; CI green. _(partial: API unit + e2e, version-agnostic invariant
-  suite, 16 Playwright tests; no CI workflow yet)_
+  suite, 22 Playwright tests; no CI workflow yet)_
 - [ ] Dockerised; one-command local run; deployed URL. _(partial: infra is compose, `pnpm dev` is the
   one command; api/web run on the host, nothing deployed)_
 - [x] README + architecture diagram + ADRs

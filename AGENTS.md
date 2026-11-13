@@ -20,7 +20,9 @@ by overselling 71 seats on V1b, and a sweep now declines any section that has no
 took its count (in-flight gauge + completion counter); see `docs/report/ramp-oversell.md`. Chaos #1
 (repair in 3.2 s), #2 (retry returns the original row) and #3 (Redis stopped mid-flight: V2a stays up
 inside capacity, V2b sheds) all pass; #3 also fixed `/health` hanging on a dead Redis. The web app
-(catalogue, week grid, claim flow, admin-only `/status`) is built and covered by 16 Playwright tests,
-with a visual remake scheduled last. Next: the campaign report with figures — by the user's request,
+(catalogue, week grid, claim flow, admin-only `/status`) is built and covered by 22 Playwright tests
+on desktop and mobile, and the visual remake landed on 2026-11-13 in five slices — a type/rhythm/colour
+contract in `globals.css`, the shell, the week grid, catalogue + section, and status/auth/404/light
+mode. Next: the campaign report with figures — by the user's request,
 not yet. The invariant suite (`pnpm test:invariants`) is the gate for every version; it must never be
 edited to pass.

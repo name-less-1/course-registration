@@ -15,7 +15,7 @@ clear: it is not that the correct version is correct, it is **what correctness c
 > green on the invariant suite; the campaign of 2026-11-11 measured V0, V1, V1b and V2a on one dataset
 > (18 arms), and chaos #1–#3 pass. The headline: on a 100 → 2 000 claims/s ramp, zero oversell for
 > V1/V1b/V2a with p99 **2.8 s** for V2a, 6.0 s for V1b, and V1 pinned at its 60 s client cap.
-> Still open: the campaign report with graphs, the UI remake, OpenAPI, CI. See
+> Still open: the campaign report with graphs, OpenAPI, CI. See
 > [What is left](#what-is-left).
 
 ---
@@ -107,8 +107,8 @@ runs, and it is built to make state legible rather than decorative:
 - **`/status` is admin-only.** Signed out → login. Signed in without the role → `404`, not a
   "forbidden" page, so the surface is not confirmed to exist. The nav link is not rendered at all.
 
-16 Playwright tests cover the desk and phone layouts, including the status gate and the both-ways
-claim race.
+22 Playwright tests cover the desk and phone layouts, including the status gate from both sides,
+the timetable's arrow keys, and the theme surviving a reload.
 
 ## Architecture
 
@@ -169,7 +169,7 @@ The engine and the evidence are done. What remains is the write-up and the inter
 | V0/V1/V1b/V2a campaign on the current dataset | **done** — 18 arms, `load/results/campaign-2026-11-11T06-08-19-080Z/` |
 | V2a under load | **done** — p99 2.8 s on the ramp, 12 ms on the soak, zero oversell |
 | V2a vs V2b | **done** — the difference is the Redis-outage fault test, not a load run (chaos #3) |
-| Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 16 Playwright tests; a visual remake is scheduled last |
+| Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 22 Playwright tests (desktop + mobile); visual remake landed in five slices |
 | ADR-0004 — herd connection shaping | **done** — [written up](docs/adr/0004-measuring-the-herd.md) |
 | Campaign report with graphs | **open** — next, by request |
 | OpenAPI 3.1, CI, deployed URL | **open** — deployment deferred by choice |

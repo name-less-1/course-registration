@@ -13,8 +13,9 @@ Redis-admission — and measures each on the same dataset, seed and host, with e
 back **from MongoDB** rather than from API responses. An API can return `201` for a claim the
 database should have refused; that is the entire bug.
 
-The naive version oversells a 30-seat section by 12×. It is kept in the codebase on purpose, as the
-control: it is what makes the other three numbers mean anything.
+The naive version oversells a 30-seat section by 12×; 300 students racing for one seat produce 54
+winners. It stays in the codebase on purpose, as the control: it is what makes the other three
+numbers mean anything.
 
 ---
 
@@ -36,18 +37,9 @@ A freshly seeded catalogue is green everywhere, so the amber and full states hav
 `pnpm --filter @seatlock/api demo:prep -- --base <api-url>` fills sections with **real claims** from
 seeded students, because writing `seatsBooked` by hand is undone by the reconciler on its next sweep.
 
-## The result
-
-| Case | V0 — naive | V1 — transactional |
-|---|---|---|
-| 300 students, **1 seat** | **54 winners** | **1 winner** |
-| 300 students, **50 seats** | **298 booked** (6× capacity) | **50 booked** |
-| 500 students burst, 30 seats | **367 booked** (12× capacity) | **30 booked** |
-| 50 replays of one idempotency key | 1 row, `seatsBooked` = 50 | 1 row, `seatsBooked` = 1 |
-
 ## What correctness costs
 
-Same 500-student burst, V1, fresh seed:
+Making it correct is the easy half. The 500-student burst below is V1 on a fresh seed:
 
 | Section state | p50 | p95 | p99 |
 |---|---|---|---|
@@ -114,8 +106,7 @@ pnpm test:invariants                    # red: SEAT_STRATEGY defaults to v0, the
 
 It asserts, every time: `active registrations ≤ capacity`; exactly one winner for 1 seat × 300
 students; exactly 50 for 50 seats × 300; one row per idempotency key replayed 50 times; every
-response `201` or `409` with no `5xx` and no dropped connections; and the denormalised `seatsBooked`
-equal to the real row count.
+response `201` or `409`, no `5xx`, no dropped connections; and `seatsBooked` equal to the row count.
 
 The same file went red on V0 and green on V1–V2b **without a single assertion being edited**. A gate
 you can make green by editing the test is not a gate.
@@ -126,19 +117,14 @@ The front-end is not a form around a `POST`. It is the instrument a student uses
 runs, built to make state legible rather than decorative.
 
 - **Catalogue grouped by course** — five sections of `CS201` are one choice with five times, not five
-  unrelated rows. Each band carries an aggregate seat meter; each row carries its own.
-- **Seats are occupancy, not emptiness** — the meter fills as the section fills, and turns amber then
-  red on the same thresholds the claim path uses.
-- **Clash detection from real times** — `schedule.days` / `start` / `end` become intervals; a
-  conflicting row names the course it collides with and its claim button is disabled.
+  unrelated rows, and every band carries an aggregate seat meter.
+- **Seats are occupancy, not emptiness** — the meter fills, turning amber then red on the same
+  thresholds the claim path uses, and clash detection is computed from real `days`/`start`/`end`.
 - **Preview before commit** — hovering a row, or moving with `j` / `k`, draws that section dashed on
-  the week grid; amber means it would clash. `Enter` claims, `/` focuses search.
-- **Claim per section, no cart** — a failed claim keeps its idempotency key and can be retried
-  without risking a second booking.
-- **Honest liveness** — seat counts poll every 5 s and the toolbar says how old the data is; a
-  background tab does not poll at all, so the observer is not load on the system being measured.
-- **`/status` is admin-only** — signed out gets a login; signed in without the role gets `404`, not
-  "forbidden", and the nav link is not rendered at all.
+  the week grid (amber = would clash); `Enter` claims, `/` focuses search. Counts poll every 5 s and
+  the toolbar says how old the data is; a background tab does not poll at all.
+- **`/status` is admin-only** — signed out gets a login, signed in without the role gets `404` rather
+  than "forbidden", and the nav link is not rendered at all.
 
 22 Playwright tests cover the desk and phone layouts, the status gate from both sides, the
 timetable's arrow keys, and the theme surviving a reload.
@@ -182,25 +168,17 @@ pnpm dev                             # web :3000 + api :3001, both watching
 `pnpm seed` prints the ids the race workloads need (`race section` has capacity 1). It drops every
 collection, so it is one-time setup and never runs between campaign arms.
 
-The strategy is selected per deployment, so the same workload replays against every version:
+The strategy is selected per deployment, so the same workload replays against every version. `pnpm
+dev` runs **V0** unless told otherwise — the control arm is the default, because that is the arm the
+invariant suite expects to fail:
 
 ```bash
 SEAT_STRATEGY=v1 pnpm dev             # bash
 $env:SEAT_STRATEGY='v1'; pnpm dev     # PowerShell
-```
 
-`pnpm dev` runs **V0** unless told otherwise — the control arm is the default, because that is the
-arm the invariant suite expects to fail.
-
-```bash
-# 500 distinct students, one section, all firing at t=0
-SECTION_ID=<id> STUDENTS=500 k6 run load/k6/herd.js
-
-# 100 VUs for 3 minutes, 80/20 hot-section skew
-VUS=100 DURATION=3m k6 run load/k6/baseline.js
-
-# the whole matrix (V0 → V2b × full/scarce/burst), reads Mongo back after each arm
-pnpm --filter @seatlock/api campaign
+SECTION_ID=<id> STUDENTS=500 k6 run load/k6/herd.js   # 500 students, one section, all at t=0
+VUS=100 DURATION=3m k6 run load/k6/baseline.js        # 3 minutes, 80/20 hot-section skew
+pnpm --filter @seatlock/api campaign                  # the whole matrix, Mongo read back per arm
 ```
 
 A run that cannot satisfy its own contract — wrong strategy, a shed rate above the cap, a missing
@@ -213,28 +191,27 @@ apps/api          NestJS 10 · auth, catalogue, four claim strategies, reconcile
 apps/web          Next.js 15 · catalogue, week grid, section page, claim flow, admin-only /status
 packages/shared   zod contracts + types shared by both
 infra/            docker-compose: MongoDB replica set (rs0) + Redis 7
-load/k6           herd.js (exactly-one-winner / fill) · baseline.js (sustained load) · lib/burst.js
+load/k6           herd.js (winner/fill) · baseline.js (sustained) · lib/burst.js
 scripts/          health.mjs — the infra spike gate
-docs/             PLAN.md (the authoritative plan), architecture, ADRs, gate reports, evidence
+docs/             PLAN.md (the plan), architecture, ADRs, gate reports, evidence
 ```
 
 ## Docs
 
-| | |
-|---|---|
-| [`docs/PLAN.md`](docs/PLAN.md) | the 4-week plan — scope, gates, what was cut and why |
-| [`docs/architecture.md`](docs/architecture.md) | components, request path, measurement loop |
-| [`docs/deploy.md`](docs/deploy.md) | the free-tier deployment runbook, click by click |
-| [`docs/report/`](docs/report/) | gate reports: V0, V1, V1b, reconciler + chaos #1, chaos #2–#3, ramp, campaign |
-| [`docs/report/evidence/`](docs/report/evidence/) | raw k6 summaries and failing-test captures |
-| [`docs/adr/`](docs/adr/) | architecture decision records |
+[`docs/PLAN.md`](docs/PLAN.md) is the 4-week plan — scope, gates, what was cut and why ·
+[`docs/architecture.md`](docs/architecture.md) has the components and sequence diagrams ·
+[`docs/deploy.md`](docs/deploy.md) is the click-by-click free-tier runbook ·
+[`docs/report/`](docs/report/) holds the gate reports (V0, V1, V1b, reconciler + chaos #1,
+chaos #2–#3, ramp, campaign) and [`docs/report/evidence/`](docs/report/evidence/) the raw k6
+summaries and failing-test captures · [`docs/adr/`](docs/adr/) the decision records.
 
 Every claim in those reports is backed by an artifact in `docs/report/evidence/`. The threats to
 validity — single host, synthetic data, one MongoDB node — are written down rather than omitted.
 
 ## Not built
 
-OpenAPI 3.1, CI, and the campaign report with figures. Cut by `docs/PLAN.md` §11: the elective
+OpenAPI 3.1, CI, and the campaign report's graphs — the method and the raw per-arm results are in
+[`docs/report/campaign.md`](docs/report/campaign.md). Cut by `docs/PLAN.md` §11: the elective
 lottery (BullMQ), the waiting room, and add/drop.
 
 ## Stack

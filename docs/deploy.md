@@ -7,7 +7,7 @@ Four services, all on free plans, none requiring payment details:
 | Web (Next 15) | Vercel Hobby | `*.vercel.app`, HTTPS | Next is what it is built for, and the domain gives the session cookies a real origin |
 | API (Nest, Node 22) | Render, **Docker** | 512 MB, sleeps after ~15 min idle | It needs a long-lived process (see below) |
 | MongoDB | Atlas **M0** | 512 MB, replica set | The replica set is not optional: V1 uses transactions |
-| Redis | Upstash | 10k commands/day, TCP + TLS | V2's Lua gate needs `EVAL`, not a REST API |
+| Redis | Upstash | 500k commands/month, TCP + TLS | V2's Lua gate needs `EVAL`, not a REST API |
 
 ## Why the API is not on Vercel
 
@@ -84,9 +84,10 @@ uses these.
    it makes `/status` flicker.
 
 **Command budget.** The reconciler costs about 4 Redis commands per sweep (one `mget`
-plus the lease SET/GET/DEL). At 30 s that is ≈11.5k/day, over the 10k free limit; at
-**60 s it is ≈5.8k**, which is why the deployed interval is `RECONCILE_INTERVAL_MS=60000`.
-Same code, same guarantee, half the commands.
+plus the lease SET/GET/DEL). At 30 s that is ≈11.5k/day ≈ 350k/month, which fits inside
+the free plan's 500k/month but spends 70% of it before a single claim; at **60 s it is
+≈5.8k/day ≈ 175k/month**, which is why the deployed interval is
+`RECONCILE_INTERVAL_MS=60000`. Same code, same guarantee, half the commands.
 
 ## Step 4 — Render (≈20 min, the build is the slow part)
 

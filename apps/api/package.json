@@ -24,6 +24,7 @@
     "chaos:2": "tsx src/scripts/chaos-2.ts",
     "chaos:3": "tsx src/scripts/chaos-3.ts",
     "campaign": "tsx src/scripts/campaign.ts",
+    "demo:prep": "tsx src/scripts/demo-prep.ts",
     "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {

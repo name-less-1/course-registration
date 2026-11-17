@@ -23,6 +23,10 @@ inside capacity, V2b sheds) all pass; #3 also fixed `/health` hanging on a dead 
 (catalogue, week grid, claim flow, admin-only `/status`) is built and covered by 22 Playwright tests
 on desktop and mobile, and the visual remake landed on 2026-11-13 in five slices — a type/rhythm/colour
 contract in `globals.css`, the shell, the week grid, catalogue + section, and status/auth/404/light
-mode. Next: the campaign report with figures — by the user's request,
+mode. Deployment is prepared but not live: `apps/api/Dockerfile` (build context = repo root),
+`.dockerignore`, `docs/deploy.md` (click-by-click free-tier path: Vercel + Render + Atlas M0 +
+Upstash, keep-warm monitor, demo-day ritual) and `pnpm --filter @seatlock/api demo:prep` (real
+claims, so amber/full states exist; faked counters are undone by the reconciler). Next: the campaign
+report with figures — by the user's request,
 not yet. The invariant suite (`pnpm test:invariants`) is the gate for every version; it must never be
 edited to pass.

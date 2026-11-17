@@ -172,7 +172,8 @@ The engine and the evidence are done. What remains is the write-up and the inter
 | Front-end: catalogue, week grid, claim flow, admin-only `/status` | **done** — 22 Playwright tests (desktop + mobile); visual remake landed in five slices |
 | ADR-0004 — herd connection shaping | **done** — [written up](docs/adr/0004-measuring-the-herd.md) |
 | Campaign report with graphs | **open** — next, by request |
-| OpenAPI 3.1, CI, deployed URL | **open** — deployment deferred by choice |
+| OpenAPI 3.1, CI | **open** |
+| Deployment | **artefacts ready, URLs pending** — free-tier path (Vercel + Render + Atlas M0 + Upstash) written out in [docs/deploy.md](docs/deploy.md) |
 | Elective lottery (BullMQ), waiting room, add/drop | **cut** — `docs/PLAN.md` §11 |
 
 
@@ -212,6 +213,20 @@ SEAT_STRATEGY=v1 pnpm dev             # bash
 ```
 
 A built process reads the same variable: `SEAT_STRATEGY=v1 node apps/api/dist/main.js`.
+
+### Deploying
+
+The free-tier path is written out click by click in [docs/deploy.md](docs/deploy.md): web on Vercel,
+API on Render as a Docker image (`apps/api/Dockerfile`), MongoDB on Atlas M0, Redis on Upstash. The
+deployed instance runs **V2a** (`SEAT_STRATEGY=v2` with `SEAT_FAIL_MODE=open`), so a Redis outage
+costs throughput instead of correctness. The API is a container rather than a serverless function
+because the reconciler is an interval, the gate holds a Redis connection, and mongoose connects at
+boot.
+
+A seeded catalogue is green everywhere, so the amber and full states never appear. They have to be
+earned: `pnpm --filter @seatlock/api demo:prep -- --base <api-url>` fills sections with **real
+claims** from seeded students, because writing `seatsBooked` by hand is undone by the reconciler on
+its next sweep.
 
 ## Measuring
 

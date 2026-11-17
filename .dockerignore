@@ -1,0 +1,33 @@
+# Build context is the repo root (see apps/api/Dockerfile). Everything here is
+# excluded to keep the image small and the build cache stable; nothing the API build
+# needs is in this list.
+
+# Dependencies and build output are produced inside the image, never shipped in.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/*.tsbuildinfo
+
+# The load harness writes gigabytes of results and is not part of the API.
+load/results
+**/test-results
+**/playwright-report
+**/.k6
+
+# Hidden state that must not leak into an image: secrets, git history, editor caches.
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# Documentation, screenshots and logs are not needed to run the service.
+docs
+static
+*.md
+**/*.log
+coverage

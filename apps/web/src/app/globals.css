@@ -17,8 +17,14 @@
  *    56 for the top bar. Anything that has to line up with a neighbour picks one of them;
  *    nothing gets a bespoke height.
  *
- * 3. COLOUR IS STATE — green means seats exist, amber means few, red means full, violet
- *    means the gate is shedding. Those four are the only coloured things in the interface.
+ * 3. COLOUR IS INFORMATION, NOT DECORATION.
+ *    The page itself is monochrome: black ground, grey rules, ink type. Colour is spent
+ *    only on things that carry a meaning. State - blue seats exist, amber few, red full,
+ *    violet shedding - is solid, small, and only ever on a seat cell, a count or a status
+ *    word. Identity - one muted hue per course - is a wash behind a course band and the
+ *    ink of a section code, never on a seat cell or a count.
+ *    The two never share an element, so a red number is never a brand colour and a
+ *    coloured band is never a claim about seats.
  *
  * 4. FORBIDDEN — an accent that is not interaction. --accent may mark a link, a focus
  *    ring, a primary button, or the thing the pointer is on. It may not mark a heading, an
@@ -92,38 +98,69 @@
   --row: 40px;
   --shell: 56px;
 
-  --bg: #07080a;
-  --surface: #0c0e12;
-  --surface-2: #14171d;
-  --line: #1d2129;
-  --line-strong: #2e3540;
-  --fg: #eceff4;
-  --muted: #7f8896;
-  --accent: #79a6ff;
-  --avail: #33d69f;
-  --low: #f2b544;
-  --full: #ff5f5f;
-  --paused: #b48cff;
+  /* The room is monochrome: black floor, black walls, grey fittings. Colour is not
+     decoration here, it is information - so it only appears on the things that carry a
+     meaning: a seat's state, an action, a course's identity. */
+  --bg: #0a0a0a;
+  --surface: #111111;
+  --surface-2: #181818;
+  --line: #242424;
+  --line-strong: #383838;
+  --fg: #f4f4f4;
+  --muted: #9c9c9c;
+  /* The one interactive colour. Everything you can press, every link, every focus ring. */
+  --accent: #7aa2f0;
+  /* Seats. Free is the accent's paler sibling, because an available seat and the act of
+     claiming one are the same thought; the rest climb towards a warning. */
+  --avail: #a9c6f2;
+  --low: #e0a63f;
+  --full: #d6604a;
+  --paused: #b195e8;
+
+  /* Identity: one muted hue per course, warm except the plum, so a band reads as a
+     temperature behind the panel and never competes with a state colour. */
+  --id-1: #cfa45f;
+  --id-2: #cf8468;
+  --id-3: #b48ec9;
+  --id-4: #cf8f92;
+  --id-5: #9a9dc0;
+
+  --hue-tint: 7%;
+  /* One faint shaft above the masthead, so the page has a light source. */
+  --glow: 10%;
+  --grid: 10%;
+  --vignette: 52%;
 }
 
 /*
- * Light is paper, not a token flip that leaves the dark hues washed out. The state colours
- * are re-picked for contrast on white rather than reused at full saturation.
+ * Light is the same system on paper: white stock, black ink, grey rules, and the same
+ * information colours re-picked as ink rather than light.
  */
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f5f5f2;
+  --bg: #f7f7f7;
   --surface: #ffffff;
-  --surface-2: #edeef0;
-  --line: #e2e3dd;
-  --line-strong: #c8cbc4;
-  --fg: #0c0e12;
-  --muted: #5d6470;
-  --accent: #1f5fe0;
-  --avail: #07794a;
-  --low: #8f5e00;
-  --full: #bd1f1f;
-  --paused: #5d37bd;
+  --surface-2: #ededed;
+  --line: #dcdcdc;
+  --line-strong: #b8b8b8;
+  --fg: #111111;
+  --muted: #666666;
+  --accent: #1f47a8;
+  --avail: #3d63c4;
+  --low: #a2661a;
+  --full: #b03a2e;
+  --paused: #6a4fbb;
+
+  --id-1: #8a6a24;
+  --id-2: #9c5a3c;
+  --id-3: #7b4a86;
+  --id-4: #a4555f;
+  --id-5: #5c5f80;
+
+  --hue-tint: 5%;
+  --glow: 8%;
+  --grid: 22%;
+  --vignette: 10%;
 }
 
 * {
@@ -131,11 +168,33 @@
 }
 
 html {
-  background: var(--bg);
+  /* The hall. A brass shaft from above, then a vignette that darkens the edges, then the
+     grid at --grid as the grain of the wall. The vignette is what stops the page reading
+     as a printed sheet: the light has a source, so the room has walls. */
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(
+      1100px 620px at 50% -10%,
+      color-mix(in srgb, var(--fg) calc(var(--glow) / 2), transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      140% 120% at 50% 45%,
+      transparent 40%,
+      color-mix(in srgb, #000 var(--vignette), transparent) 100%
+    ),
+    linear-gradient(to right, color-mix(in srgb, var(--line) var(--grid), transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) var(--grid), transparent) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    72px 72px,
+    72px 72px;
+  background-attachment: fixed;
 }
 
 body {
-  background: var(--bg);
+  background: transparent;
   color: var(--fg);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   /*
@@ -220,9 +279,322 @@ h3 {
 }
 
 /*
- * The focus ring is the accent's primary job. Two pixels, offset by two, so it reads on a
- * light row and a dark one without a shadow.
+ * Identity colour. An element picks a hue with data-hue="1".."5"; everything below reads
+ * --hue, so a component never hard-codes a hex and a course keeps one colour everywhere.
  */
+[data-hue="1"] {
+  --hue: var(--id-1);
+}
+
+[data-hue="2"] {
+  --hue: var(--id-2);
+}
+
+[data-hue="3"] {
+  --hue: var(--id-3);
+}
+
+[data-hue="4"] {
+  --hue: var(--id-4);
+}
+
+[data-hue="5"] {
+  --hue: var(--id-5);
+}
+
+/* The band behind a course heading: a slice of the hue over the panel, so the hue reads as
+   a temperature rather than as a colour block. */
+.hue-wash {
+  background: color-mix(in srgb, var(--hue, var(--line-strong)) var(--hue-tint), var(--surface-2));
+}
+
+/* The 3px rule that opens a band, and the code set in the hue itself. */
+.hue-rule {
+  background: var(--hue, var(--line-strong));
+}
+
+.hue-ink {
+  color: var(--hue, var(--fg));
+}
+
+/* A week-grid block: the hue does the identifying, the geometry does the rest. */
+.hue-block {
+  background: color-mix(
+    in srgb,
+    var(--hue, var(--line-strong)) calc(var(--hue-tint) + 6%),
+    var(--surface)
+  );
+  border-color: color-mix(in srgb, var(--hue, var(--line-strong)) 55%, var(--line));
+}
+
+.hue-block:hover {
+  background: color-mix(
+    in srgb,
+    var(--hue, var(--line-strong)) calc(var(--hue-tint) + 14%),
+    var(--surface)
+  );
+  border-color: color-mix(in srgb, var(--hue, var(--line-strong)) 75%, var(--line));
+}
+
+/*
+ * The room. Capacity as an actual seating plan — rows, a centre aisle, a stage line — so a
+ * student reads "how full is this room" as a shape instead of a percentage. Dots are
+ * illustration: the numeral beside them is the authority, and no dot ever carries a seat
+ * number, because the API counts seats rather than identifying them.
+ *
+ * The three sizes are the same plan at three distances: a row preview, the catalogue's
+ * featured room, and the full map on a section page.
+ */
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: flex-start;
+}
+
+.room-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* The aisle is what makes this a lecture hall and not a cinema: two blocks, a way in. */
+.room-aisle {
+  flex: none;
+  width: 22px;
+}
+
+.room-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition:
+    background 240ms ease,
+    box-shadow 240ms ease;
+}
+
+/* A taken seat is filled and quiet; a free one is tinted with the state colour. Painting
+   *free* seats bright green looked correct on a sample of nearly-full rooms and turned the
+   real catalogue into a field of neon, because most sections are mostly empty — the room
+   has to stay legible in the common case, not just the dramatic one. At 62% it read as
+   olive; 46% keeps the dots visible at row scale without staining the page. */
+.room-dot[data-on="true"] {
+  background: var(--line-strong);
+  box-shadow: none;
+}
+
+.room-dot[data-on="false"] {
+  background: color-mix(in srgb, var(--avail) 52%, transparent);
+  box-shadow: none;
+}
+
+.room-dot[data-last="true"] {
+  animation: seat-flip 520ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+}
+
+/* The seat this student would get. Accent, not a state colour: the action the page is
+   offering, not a seat already held. */
+.room-dot[data-yours="true"] {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.room--row {
+  gap: 3px;
+}
+
+.room--row .room-row {
+  gap: 3px;
+}
+
+.room--row .room-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.room--row .room-aisle {
+  width: 8px;
+}
+
+.room--hero {
+  gap: 8px;
+}
+
+.room--hero .room-row {
+  gap: 8px;
+}
+
+.room--hero .room-dot {
+  width: 15px;
+  height: 15px;
+}
+
+.room--hero .room-aisle {
+  width: 26px;
+}
+
+.room--detail {
+  gap: 7px;
+}
+
+.room--detail .room-dot {
+  width: 15px;
+  height: 15px;
+}
+
+.room--detail .room-aisle {
+  width: 24px;
+}
+
+/* The stage: a line at the front of the plan, which is the one detail that says "room"
+   rather than "grid". Decoration, hidden from assistive tech. */
+.room-stage {
+  height: 3px;
+  width: 62%;
+  align-self: center;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--line-strong) 95%, transparent) 14%,
+    color-mix(in srgb, var(--line-strong) 95%, transparent) 86%,
+    transparent
+  );
+}
+
+@keyframes seat-flip {
+  0% {
+    transform: scaleY(0.3);
+    opacity: 0.3;
+  }
+  55% {
+    transform: scaleY(1.25);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* The row you just claimed. A short wash of accent, fading to whatever the row's own
+   background is — feedback about your own action, then out of the way. */
+.row-claimed {
+  animation: row-claim 1100ms ease-out;
+}
+
+@keyframes row-claim {
+  0% {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/*
+ * The seat you would get. One cell in the seat map, breathing, so the abstract "there is
+ * room" becomes a specific place. Accent, not a state colour: this is about the action the
+ * page is offering you, and a green pulse would claim a seat is already yours.
+ */
+.seat-yours {
+  animation: seat-claim 2.4s ease-in-out infinite;
+}
+
+@keyframes seat-claim {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+
+/*
+ * A signal lamp on the status page: a dot with a halo of its own colour. The halo is what
+ * makes it read as lit rather than as a coloured bullet, and the slow breathe says "this is
+ * live" without a spinner. A dead service gets a still dot — no animation, because nothing
+ * is happening.
+ */
+.lamp {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--lamp, var(--muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp, var(--muted)) 20%, transparent);
+}
+
+.lamp[data-live="true"] {
+  animation: lamp-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes lamp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp, var(--muted)) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--lamp, var(--muted)) 6%, transparent);
+  }
+}
+
+/* A legend swatch: identity square, state square. Small enough to be a caption. */
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--hue, var(--line-strong));
+}
+
+/* A catalogue row: one grid at every width, with the plan moving under the section text
+   on a phone instead of being duplicated into a second copy. */
+.cat-row {
+  display: grid;
+  align-items: center;
+  column-gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .cat-row {
+    grid-template-columns: 56px minmax(0, 1fr) 196px 104px;
+    grid-template-areas: "idx sec seats act";
+  }
+}
+
+@media (max-width: 767px) {
+  .cat-row {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "idx sec act"
+      ". seats seats";
+    row-gap: 9px;
+  }
+}
+
+.cat-row > .c-idx {
+  grid-area: idx;
+}
+
+.cat-row > .c-sec {
+  grid-area: sec;
+  min-width: 0;
+}
+
+.cat-row > .c-seats {
+  grid-area: seats;
+}
+
+.cat-row > .c-act {
+  grid-area: act;
+}
+
+/* The focus ring is the accent's primary job. Two pixels, offset by two, so it reads on a
+   light row and a dark one without a shadow. */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -253,4 +625,66 @@ h3 {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==========================================================================
+ * Deco — the period layer.
+ *
+ * The tokens above are the room's palette; this is the room's period. Type, rules and
+ * metal only: no layout, no spacing, no state. Kept as one block so it can be removed in
+ * a single edit if the direction is rejected.
+ * ========================================================================== */
+
+:root {
+  /* A lettered serif for display type. System faces only: the build has no network and a
+     webfont would be one more thing between the page and its first paint. */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+    "Times New Roman", serif;
+}
+
+/* Titles are set; numbers are measured. The serif never touches .num. */
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+
+/* Panels are engraved plates rather than cards: a hairline inside the border, a squarer
+   corner, one pixel of shadow so they sit against the wall instead of floating. */
+.panel {
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 40%, transparent),
+    0 1px 0 color-mix(in srgb, #000 35%, transparent);
+}
+
+/* The double rule under the top bar: line, gap, line. The cheapest convincing Deco device
+   there is, and it costs one pseudo-element. */
+header.sticky::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -4px;
+  height: 1px;
+  background: color-mix(in srgb, var(--line-strong) 62%, transparent);
+}
+
+/* Studs, not dots. A free seat is a bead of brass pressed into the floor: one rim, no
+   bloom. The earlier glow version made two hundred seats look like an LED strip, which is
+   the opposite of a room. */
+.room-dot[data-on="false"] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--avail) 22%, transparent);
+}
+
+.room-dot[data-on="true"] {
+  background: color-mix(in srgb, var(--bg) 55%, #000);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 38%, transparent);
+}
+
+/* Squarer furniture. */
+button,
+input,
+select {
+  border-radius: 2px;
 }

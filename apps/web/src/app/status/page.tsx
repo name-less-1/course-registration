@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { formatClosing, seatState, type Health } from "@/lib/catalogue";
 import { getSession, serverFetch } from "@/lib/session";
 import type { Section, Term } from "@/lib/types";
@@ -66,19 +67,44 @@ function repairLoop(health: Health | null): {
   value: string;
   tone: string;
   drift: number | null;
+  detail: string;
+  lamp: string;
 } {
   const reconcile = health?.reconcile;
-  if (!reconcile) return { value: "unknown", tone: "text-muted", drift: null };
+  if (!reconcile)
+    return {
+      value: "unknown",
+      tone: "text-muted",
+      drift: null,
+      detail: "the API does not report a repair loop",
+      lamp: "var(--muted)",
+    };
   const every = `${Math.round(reconcile.intervalMs / 1000)}s`;
   if (!reconcile.last)
-    return { value: `${every} · no pass yet`, tone: "text-paused", drift: null };
+    return {
+      value: "no pass yet",
+      tone: "text-paused",
+      drift: null,
+      detail: `scheduled every ${every}`,
+      lamp: "var(--paused)",
+    };
 
   const drift = reconcile.last.seatsBookedDrift + reconcile.last.redisDrift;
   return {
-    value: `${every} · last ${reconcile.last.mode} ${reconcile.last.durationMs} ms · drift ${drift}`,
+    value: `drift ${drift}`,
     tone: drift === 0 ? "text-avail" : "text-low",
     drift,
+    detail: `last ${reconcile.last.mode} ${reconcile.last.durationMs} ms · every ${every}`,
+    lamp: drift === 0 ? "var(--avail)" : "var(--low)",
   };
+}
+
+interface Signal {
+  label: string;
+  value: string;
+  detail: string;
+  lamp: string;
+  live: boolean;
 }
 
 export default async function StatusPage() {
@@ -104,6 +130,41 @@ export default async function StatusPage() {
     ? `${((booked / capacity) * 100).toFixed(1)}%`
     : "—";
   const repair = repairLoop(health);
+
+  // Four lamps, one line each: the states a marker asks about before anything else. Colour
+  // comes from the state vocabulary, never from an accent — green here means "answering",
+  // the same green a row uses for "seats exist".
+  const gate = health?.gate;
+  const signals: Signal[] = [
+    {
+      label: "API",
+      value: health ? "reachable" : "unreachable",
+      detail: health ? `overall ${health.status}` : "the status call itself failed",
+      lamp: health ? "var(--avail)" : "var(--full)",
+      live: Boolean(health),
+    },
+    {
+      label: "MongoDB",
+      value: health?.mongo ?? "unknown",
+      detail: "source of truth for seats and registrations",
+      lamp: health?.mongo === "ok" ? "var(--avail)" : "var(--full)",
+      live: health?.mongo === "ok",
+    },
+    {
+      label: "Redis",
+      value: health?.redis ?? "unknown",
+      detail: "seat gate and idempotency keys",
+      lamp: health?.redis === "ok" ? "var(--avail)" : "var(--full)",
+      live: health?.redis === "ok",
+    },
+    {
+      label: "Repair loop",
+      value: repair.value,
+      detail: repair.detail,
+      lamp: repair.lamp,
+      live: repair.drift === 0,
+    },
+  ];
 
   return (
     <div className="space-y-8">
@@ -146,47 +207,50 @@ export default async function StatusPage() {
         </dl>
       </header>
 
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {signals.map((signal) => (
+          <li key={signal.label} className="panel relative p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="label">{signal.label}</span>
+              <span
+                className="lamp"
+                data-live={signal.live ? "true" : undefined}
+                style={{ "--lamp": signal.lamp } as CSSProperties}
+                aria-hidden
+              />
+            </div>
+            <p className="num mt-2 text-lead leading-none">{signal.value}</p>
+            <p className="mt-1.5 text-caption leading-snug text-muted">{signal.detail}</p>
+          </li>
+        ))}
+      </ul>
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="panel p-4">
           <h2 className="label mb-2">This process</h2>
           <dl>
-            <Row
-              label="API"
-              value={health ? "reachable" : "unreachable"}
-              tone={health ? "text-avail" : "text-full"}
-            />
             <Row label="Strategy" value={health?.strategy ?? "unknown"} />
             <Row
               label="Seat gate"
               value={
-                health?.gate === "not-used" || !health?.gate
+                gate === "not-used" || !gate
                   ? "not used"
-                  : `${health.gate.state}${health.gate.mode ? ` · fail-${health.gate.mode}` : ""}`
+                  : `${gate.state}${gate.mode ? ` · fail-${gate.mode}` : ""}`
               }
               tone={
-                health?.gate && health.gate !== "not-used"
-                  ? health.gate.state === "shedding"
+                gate && gate !== "not-used"
+                  ? gate.state === "shedding"
                     ? "text-paused"
-                    : health.gate.state === "bypassed"
+                    : gate.state === "bypassed"
                       ? "text-low"
                       : "text-avail"
                   : "text-fg"
               }
             />
             <Row
-              label="MongoDB"
-              value={health?.mongo ?? "unknown"}
-              tone={health?.mongo === "ok" ? "text-avail" : "text-full"}
-            />
-            <Row
               label="Repair loop"
               value={repair.value}
               tone={health ? repair.tone : "text-muted"}
-            />
-            <Row
-              label="Redis"
-              value={health?.redis ?? "unknown"}
-              tone={health?.redis === "ok" ? "text-avail" : "text-full"}
             />
             <Row label="Overall" value={health?.status ?? "unknown"} />
           </dl>
@@ -221,10 +285,17 @@ export default async function StatusPage() {
               label="Seats"
               value={sections ? `${booked} / ${capacity.toLocaleString("en-GB")}` : "—"}
             />
-            <Row label="Utilisation" value={utilisation} />
             <Row label="High demand" value={sections ? String(hot) : "—"} />
             <Row label="Full sections" value={sections ? String(full) : "—"} />
           </dl>
+
+          {/* No aggregate strip here: the term is 99% empty, so it would draw twelve blank
+              cells next to a number that says "0.5% used". A bar that cannot show its own
+              value is decoration. */}
+          <p className="mt-3 flex items-baseline justify-between gap-4 border-t border-line pt-3 text-caption text-muted">
+            <span className="label">Utilisation</span>
+            <span className="num text-fg">{utilisation}</span>
+          </p>
         </section>
       </div>
 

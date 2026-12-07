@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SeatRoom } from "@/components/seat-room";
 import { SectionClaim } from "@/components/section-claim";
 import { Unreachable } from "@/components/unreachable";
-import { currentTerm, seatState, type Health } from "@/lib/catalogue";
+import { courseHue, currentTerm, seatState, type Health } from "@/lib/catalogue";
 import { conflictsWith } from "@/lib/schedule";
 import {
   authedServerFetch,
@@ -18,17 +19,13 @@ const SEAT_TONE = {
   full: "text-full",
 } as const;
 
-const SEAT_FILL = {
-  avail: "bg-avail/55",
-  low: "bg-low",
-  full: "bg-full",
-} as const;
-
 /**
- * Cells are capped: the API allows a 1000-seat lecture, and 1000 DOM nodes to say "812
- * free" is a worse instrument than the number itself.
+ * The plan is capped: the API allows a 1000-seat lecture, and 1000 dots to say "812 free"
+ * is a worse instrument than the number itself. Above the cap the plan is a sample and the
+ * counts beside it stay exact — no dot ever stands for a seat number, because the API
+ * counts seats rather than identifying them.
  */
-const SEAT_MAP_LIMIT = 240;
+const PLAN_DOTS = 96;
 
 export default async function SectionPage({
   params,
@@ -78,8 +75,10 @@ export default async function SectionPage({
   const clashes = conflictsWith(section, mySections).map((s) => s.course.code);
 
   const seats = seatState(section.available);
-  const cells = Math.min(section.capacity, SEAT_MAP_LIMIT);
-  const bookedShown = Math.min(section.seatsBooked, cells);
+  // The seat this student would get: the first one that is still free. Shown only when a
+  // claim is possible, because a marker on a section you already hold is a lie — and it is
+  // always a *place in the plan*, never a seat number the API could not honour.
+  const yours = !registeredHere && section.available > 0;
 
   return (
     <div className="mx-auto max-w-[1080px] space-y-6">
@@ -93,7 +92,11 @@ export default async function SectionPage({
         <span className="num text-fg">{section.course.code}</span>
       </nav>
 
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5">
+      <header
+        data-hue={courseHue(section.course.code)}
+        className="relative flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5 pt-4"
+      >
+        <span aria-hidden className="hue-rule absolute inset-x-0 top-0 h-[3px]" />
         <div className="min-w-0">
           <p className="label flex flex-wrap items-center gap-x-2">
             <span>{section.course.department}</span>
@@ -106,9 +109,7 @@ export default async function SectionPage({
               </>
             )}
           </p>
-          <h1 className="num mt-2 text-display font-medium">
-            {section.course.code}
-          </h1>
+          <h1 className="num mt-2 text-display font-medium hue-ink">{section.course.code}</h1>
           <p className="mt-2 text-lead leading-snug text-fg">{section.course.title}</p>
           <p className="mt-1 text-body text-muted">{section.instructor}</p>
         </div>
@@ -133,35 +134,33 @@ export default async function SectionPage({
               </span>
             </div>
 
-            <div
-              role="img"
-              aria-label={`${section.seatsBooked} of ${section.capacity} seats taken`}
-              className="mt-3 grid max-w-[620px] grid-cols-[repeat(auto-fill,minmax(12px,1fr))] gap-1.5"
-            >
-              {Array.from({ length: cells }, (_, i) => (
-                <span
-                  key={i}
-                  className={`h-3 w-3 rounded-[1px] border ${
-                    i < bookedShown
-                      ? "border-fg/25 bg-fg/30"
-                      : "border-avail/45 bg-avail/15"
-                  }`}
-                />
-              ))}
+            <div className="flex justify-center py-3">
+              <SeatRoom
+                size="detail"
+                available={section.available}
+                capacity={section.capacity}
+                yours={yours}
+              />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
+            <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-line pt-2.5">
               <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
-                <span className="h-3 w-3 rounded-[1px] border border-fg/25 bg-fg/30" />
+                <span className="h-[9px] w-[9px] rounded-full bg-line-strong" />
                 taken
               </span>
               <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
-                <span className="h-3 w-3 rounded-[1px] border border-avail/45 bg-avail/15" />
+                <span className="h-[9px] w-[9px] rounded-full bg-avail" />
                 free
               </span>
-              {section.capacity > SEAT_MAP_LIMIT && (
+              {yours && (
+                <span className="flex items-center gap-1.5 text-micro uppercase tracking-[0.13em] text-muted">
+                  <span className="seat-yours h-[9px] w-[9px] rounded-full bg-accent" />
+                  yours, if you claim
+                </span>
+              )}
+              {section.capacity > PLAN_DOTS && (
                 <span className="ml-auto text-micro uppercase tracking-[0.13em] text-muted">
-                  showing the first {SEAT_MAP_LIMIT} of {section.capacity}
+                  plan shows {PLAN_DOTS} of {section.capacity} seats
                 </span>
               )}
             </div>
@@ -236,21 +235,9 @@ export default async function SectionPage({
                 <span className="text-caption text-muted">/{section.capacity}</span>
               </span>
             </div>
-            <span className="meter mt-2 block h-[4px] bg-line-strong">
-              <span
-                className={SEAT_FILL[seats]}
-                style={{
-                  width: `${
-                    section.capacity > 0
-                      ? Math.min(
-                          100,
-                          ((section.capacity - section.available) / section.capacity) * 100,
-                        )
-                      : 0
-                  }%`,
-                }}
-              />
-            </span>
+            <div className="mt-3">
+              <SeatRoom size="row" available={section.available} capacity={section.capacity} />
+            </div>
 
             <div className="mt-4 border-t border-line pt-4">
               <SectionClaim

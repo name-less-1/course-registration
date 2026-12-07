@@ -58,6 +58,25 @@ export function seatState(available: number): SeatState {
 }
 
 /**
+ * Identity colour, hashed from the course code.
+ *
+ * The hash matters more than the palette: the same course has to be the same colour in the
+ * catalogue, on the week grid and on its section page, or the colour stops being a way to
+ * find things and becomes decoration. It is stable across reloads because it only reads the
+ * code, and it is shared by every surface because it lives here rather than in a component.
+ */
+export const COURSE_HUES = 5;
+
+export function courseHue(code: string | undefined): number {
+  if (!code) return 1;
+  let hash = 0;
+  for (let i = 0; i < code.length; i += 1) {
+    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  }
+  return (hash % COURSE_HUES) + 1;
+}
+
+/**
  * `/sections` is unfiltered so the same response can answer for any term. Narrowing here
  * keeps the campaign's race section and any future term out of the catalogue view.
  */

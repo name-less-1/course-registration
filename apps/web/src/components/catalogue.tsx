@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, ApiError, postJson } from "@/lib/api";
-import { creditsOf, departmentOf, seatState } from "@/lib/catalogue";
+import { courseHue, creditsOf, departmentOf, seatState } from "@/lib/catalogue";
 import type { SeatState } from "@/lib/catalogue";
 import { conflictsWith, weekOrder } from "@/lib/schedule";
 import type { ClaimResult, Section, Term } from "@/lib/types";
+import { SeatRoom } from "./seat-room";
 import { WeekGrid } from "./week-grid";
 
 type Outcome =
@@ -22,12 +23,6 @@ const SEAT_TONE: Record<SeatState, string> = {
   avail: "text-fg",
   low: "text-low",
   full: "text-full",
-};
-
-const SEAT_FILL: Record<SeatState, string> = {
-  avail: "bg-avail/55",
-  low: "bg-low",
-  full: "bg-full",
 };
 
 const CREDITS_CEILING = 21;
@@ -47,27 +42,10 @@ function pct(part: number, whole: number): string {
 }
 
 /**
- * A section's fill, not its emptiness. An empty bar reads "nothing taken", a full bar
- * reads "no seats" — the same direction as a queue, and the opposite of a fuel gauge
- * that would make a nearly full section look healthy.
+ * A section's fill, not its emptiness. The strip fills as the section fills — the same
+ * direction as a queue, and the opposite of a fuel gauge that would make a nearly full
+ * section look healthy.
  */
-function SeatMeter({
-  available,
-  capacity,
-  className = "",
-}: {
-  available: number;
-  capacity: number;
-  className?: string;
-}) {
-  const state = seatState(available);
-  return (
-    <span className={`meter block ${className}`} aria-hidden>
-      <span className={SEAT_FILL[state]} style={{ width: pct(capacity - available, capacity) }} />
-    </span>
-  );
-}
-
 export function Catalogue({
   initialSections,
   initialRegistered,
@@ -99,10 +77,22 @@ export function Catalogue({
   const [secondsAgo, setSecondsAgo] = useState(0);
   const [pollFailed, setPollFailed] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  /** The section whose claim just landed; drives the row wash and the cell flip. */
+  const [justClaimed, setJustClaimed] = useState<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
   /** One idempotency key per (section, attempt): a retry must not book twice. */
   const keys = useRef(new Map<string, string>());
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = useCallback((id: string) => {
+    setJustClaimed(id);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setJustClaimed(null), 1400);
+  }, []);
+
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
 
   const registeredIds = useMemo(
     () => new Set(registered.map((s) => s.id)),
@@ -128,6 +118,24 @@ export function Catalogue({
     }),
     [sections],
   );
+
+  /**
+   * The room the page leads with: the tightest section that still has a seat. A full room
+   * is a dead end — it says the product has run out of product — so the featured plan is
+   * always one a student could still join. It re-picks itself as counts move.
+   */
+  const featured = useMemo(() => {
+    const pool = sections.filter((s) => s.available > 0);
+    const pick = [...(pool.length ? pool : sections)];
+    pick.sort(
+      (a, b) =>
+        (b.capacity - b.available) / Math.max(1, b.capacity) -
+          (a.capacity - a.available) / Math.max(1, a.capacity) ||
+        a.available - b.available ||
+        a.course.code.localeCompare(b.course.code),
+    );
+    return pick[0] ?? null;
+  }, [sections]);
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -276,6 +284,7 @@ export function Catalogue({
         keys.current.delete(section.id);
         setRegistered((prev) => [...prev, section]);
         setAnnouncement(`Registered for ${section.course.code}.`);
+        flash(section.id);
         await refresh();
       } catch (err) {
         if (err instanceof ApiError) {
@@ -310,7 +319,7 @@ export function Catalogue({
         setPending(null);
       }
     },
-    [pending, registeredIds, term, signedIn, router, refresh],
+    [pending, registeredIds, term, signedIn, router, refresh, flash],
   );
 
   // Keyboard: "/" to search, j/k to move, Enter to claim. Guarded so typing in a field
@@ -372,49 +381,93 @@ export function Catalogue({
     <>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_336px]">
         <section aria-labelledby="catalogue-heading" className="min-w-0">
-          {/* Masthead: the term, the size of the catalogue, and the numbers that decide
-              whether a student is going to have a good afternoon. */}
-          <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 border-b border-line pb-5">
-            <div className="min-w-0">
-              <p className="label">
-                {term ? `${term.name} · ${term.state}` : "Catalogue"}
+          {/* Masthead: the claim, then the room that proves it. The room is picked from the
+              data — the tightest section that still has a seat — so the page leads with the
+              hardest seat in the catalogue rather than with a decoration. */}
+          <header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-6 border-b border-line pb-5">
+            <div className="min-w-0 max-w-[52ch] flex-1 basis-[24rem]">
+              <p className="label flex flex-wrap items-center gap-x-2">
+                <span>{term ? term.name : "Catalogue"}</span>
+                <span aria-hidden>·</span>
+                <span className={term?.state === "open" ? "text-avail" : "text-muted"}>
+                  {term ? term.state : "no term"}
+                </span>
               </p>
-              <h1
-                id="catalogue-heading"
-                className="mt-2 text-display font-medium"
-              >
-                Catalogue
+              <h1 id="catalogue-heading" className="mt-3 text-display font-medium">
+                One seat, one student.
               </h1>
-              <p className="mt-2 text-body text-muted">
-                {reachable
-                  ? `${sections.length} sections · ${courseCount} courses · ${departments.length} departments`
-                  : "the API did not answer — retrying"}
+              <p className="mt-2.5 max-w-[46ch] text-body leading-relaxed text-muted">
+                Every claim is decided once, at the server. Each section is the room it is
+                taught in — filled seats are gone, and the bright ones are yours to take.
               </p>
+
+              {/* The legend earns its space: without it a course band and a seat count
+                  look like two arbitrary colours instead of two different questions. */}
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+                <span className="flex items-center gap-2">
+                  <span className="flex gap-[3px]">
+                    {[1, 2, 3, 4, 5].map((hue) => (
+                      <span key={hue} data-hue={hue} className="swatch" aria-hidden />
+                    ))}
+                  </span>
+                  <span className="label">the course</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="flex gap-[3px]">
+                    <span className="swatch" style={{ background: "var(--avail)" }} aria-hidden />
+                    <span className="swatch" style={{ background: "var(--low)" }} aria-hidden />
+                    <span className="swatch" style={{ background: "var(--full)" }} aria-hidden />
+                  </span>
+                  <span className="label">the seats</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span
+                    className="inline-block h-[7px] w-[7px] rounded-full"
+                    style={{ background: "var(--avail)" }}
+                    aria-hidden
+                  />
+                  <span
+                    className="inline-block h-[7px] w-[7px] rounded-full"
+                    style={{ background: "var(--line-strong)" }}
+                    aria-hidden
+                  />
+                  <span className="label">free / taken</span>
+                </span>
+              </div>
+
+              <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 border-t border-line pt-4">
+                <div>
+                  <dt className="label">Seats free</dt>
+                  <dd className="num mt-1.5 text-head leading-none">
+                    {totals.free.toLocaleString("en-GB")}
+                    <span className="text-lead text-muted">
+                      /{totals.capacity.toLocaleString("en-GB")}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="label">High demand</dt>
+                  <dd className={`num mt-1.5 text-head leading-none ${totals.hot ? "text-low" : "text-muted"}`}>
+                    {totals.hot}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="label">Full</dt>
+                  <dd className={`num mt-1.5 text-head leading-none ${totals.full ? "text-full" : "text-muted"}`}>
+                    {totals.full}
+                  </dd>
+                </div>
+                <div className="ml-auto self-end">
+                  <p className="text-micro uppercase tracking-[0.13em] text-muted">
+                    {reachable
+                      ? `${sections.length} sections · ${courseCount} courses`
+                      : "the API did not answer — retrying"}
+                  </p>
+                </div>
+              </dl>
             </div>
 
-            <dl className="flex shrink-0 gap-8">
-              <div>
-                <dt className="label">Seats free</dt>
-                <dd className="num mt-1.5 text-head leading-none">
-                  {totals.free.toLocaleString("en-GB")}
-                  <span className="text-lead text-muted">
-                    /{totals.capacity.toLocaleString("en-GB")}
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt className="label">High demand</dt>
-                <dd className={`num mt-1.5 text-head leading-none ${totals.hot ? "text-low" : "text-muted"}`}>
-                  {totals.hot}
-                </dd>
-              </div>
-              <div>
-                <dt className="label">Full</dt>
-                <dd className={`num mt-1.5 text-head leading-none ${totals.full ? "text-full" : "text-muted"}`}>
-                  {totals.full}
-                </dd>
-              </div>
-            </dl>
+            {featured && <FeaturedRoom section={featured} />}
           </header>
 
           <div className="sticky top-0 z-20 -mx-4 mt-5 border-b border-line bg-bg/90 px-4 py-2.5 backdrop-blur lg:top-14 lg:-mx-6 lg:px-6">
@@ -484,7 +537,7 @@ export function Catalogue({
           </div>
 
           <div className="mt-3 overflow-hidden rounded-[4px] border border-line bg-surface">
-            <div className="label hidden grid-cols-[56px_minmax(0,1fr)_104px_104px] gap-x-3 border-b border-line px-3.5 py-2 md:grid">
+            <div className="label hidden grid-cols-[56px_minmax(0,1fr)_196px_104px] gap-x-3 border-b border-line px-3.5 py-2 md:grid">
               <span>#</span>
               <span>Section</span>
               <span className="text-right">Seats free</span>
@@ -500,9 +553,15 @@ export function Catalogue({
                   className={groupIndex === 0 ? "" : "border-t border-line"}
                 >
                   {/* Course band: identity and aggregate, so five sections of one course
-                      read as one choice with five times, not five unrelated rows. */}
-                  <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line bg-surface-2 px-3.5 py-3 first:border-t-0">
-                    <span className="num text-head font-medium leading-none">
+                      read as one choice with five times, not five unrelated rows. The hue
+                      is the course's identity colour — a wash and a rule, never a solid,
+                      so it cannot be mistaken for a statement about seats. */}
+                  <div
+                    data-hue={courseHue(group.course.code)}
+                    className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line hue-wash px-3.5 py-3 first:border-t-0"
+                  >
+                    <span aria-hidden className="hue-rule absolute inset-y-0 left-0 w-[3px]" />
+                    <span className="num text-head font-medium leading-none hue-ink">
                       {group.course.code}
                     </span>
 
@@ -530,19 +589,11 @@ export function Catalogue({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <span className={`num text-lead leading-none ${SEAT_TONE[free]}`}>
-                          {group.available}
-                        </span>
-                        <span className="num text-micro text-muted">/{group.capacity}</span>
-                      </div>
-                      <span className="meter h-[4px] w-16 bg-line-strong">
-                        <span
-                          className={SEAT_FILL[free]}
-                          style={{ width: pct(group.capacity - group.available, group.capacity) }}
-                        />
+                    <div className="flex items-baseline gap-2">
+                      <span className={`num text-lead leading-none ${SEAT_TONE[free]}`}>
+                        {group.available}
                       </span>
+                      <span className="num text-micro text-muted">/{group.capacity} free</span>
                     </div>
                   </div>
 
@@ -572,11 +623,18 @@ export function Catalogue({
                         <li
                           key={section.id}
                           data-row={index}
+                          data-hue={courseHue(section.course.code)}
                           onMouseEnter={() => setHovered(section.id)}
                           onMouseLeave={() => setHovered((id) => (id === section.id ? null : id))}
                           aria-current={isActive ? "true" : undefined}
-                          className={`relative grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line/60 py-2 pl-3.5 pr-3 transition-colors first:border-t-0 md:grid-cols-[56px_minmax(0,1fr)_104px_104px] ${
-                            isActive ? "bg-surface-2" : isHovered ? "bg-surface-2/60" : ""
+                          className={`cat-row relative border-t border-line/60 py-2 pl-3.5 pr-3 transition-colors first:border-t-0 ${
+                            justClaimed === section.id
+                              ? "row-claimed"
+                              : isActive
+                                ? "bg-surface-2"
+                                : isHovered
+                                  ? "bg-surface-2/60"
+                                  : ""
                           }`}
                         >
                           <span
@@ -584,8 +642,8 @@ export function Catalogue({
                             className={`absolute inset-y-0 left-0 w-[2px] ${edge}`}
                           />
 
-                          <Link href={`/sections/${section.id}`} className="group block">
-                            <span className="num block text-micro leading-tight text-muted">
+                          <Link href={`/sections/${section.id}`} className="c-idx group block">
+                            <span className="num block text-micro leading-tight hue-ink">
                               {section.course.code}
                             </span>
                             <span
@@ -597,7 +655,7 @@ export function Catalogue({
                             </span>
                           </Link>
 
-                          <div className="min-w-0">
+                          <div className="c-sec">
                             <div className="flex items-baseline gap-x-1.5">
                               <span className="num whitespace-nowrap text-body text-fg">
                                 {(section.schedule.days ?? []).join("/")}{" "}
@@ -618,25 +676,25 @@ export function Catalogue({
                                   clash · {conflicts.map((c) => c.course.code).join(", ")}
                                 </span>
                               )}
-                              <span className={`num shrink-0 md:hidden ${SEAT_TONE[seats]}`}>
-                                {section.available}/{section.capacity}
-                              </span>
                             </div>
                           </div>
 
-                          <div className="hidden text-right md:block">
-                            <span className={`num text-body ${SEAT_TONE[seats]}`}>
-                              {section.available}
-                              <span className="text-caption text-muted">/{section.capacity}</span>
-                            </span>
-                            <SeatMeter
+                          <div className="c-seats flex items-center justify-end gap-3">
+                            <SeatRoom
+                              size="row"
                               available={section.available}
                               capacity={section.capacity}
-                              className="ml-auto mt-1.5 h-[3px] w-[88px] bg-line-strong/40"
+                              flash={justClaimed === section.id}
                             />
+                            <span className={`num shrink-0 text-right text-body ${SEAT_TONE[seats]}`}>
+                              {section.available}
+                              <span className="block text-caption leading-tight text-muted">
+                                of {section.capacity}
+                              </span>
+                            </span>
                           </div>
 
-                          <div className="flex justify-end">
+                          <div className="c-act flex justify-end">
                             <ClaimButton
                               section={section}
                               outcome={outcome}
@@ -733,6 +791,52 @@ export function Catalogue({
   );
 }
 
+/**
+ * The featured room: the tightest section that still has a seat, drawn at full scale.
+ *
+ * It exists because the catalogue's argument is geometric. Three numbers in a masthead say
+ * "13,454 seats free" and nothing else; a room with one bright dot left says the thing the
+ * product is actually about. It is picked from live data rather than hard-coded, so it
+ * degrades honestly when the term is quiet.
+ */
+function FeaturedRoom({ section }: { section: Section }) {
+  const seats = seatState(section.available);
+  const time =
+    section.schedule.start && section.schedule.end
+      ? `${section.schedule.start}–${section.schedule.end}`
+      : "";
+
+  return (
+    <aside
+      data-hue={courseHue(section.course.code)}
+      aria-label={`Tightest room: ${section.course.code}`}
+      className="panel w-full shrink-0 overflow-hidden px-3.5 pb-3 pt-3 sm:w-[348px]"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="num text-micro leading-tight text-muted">
+          <span className="hue-ink">{section.course.code}</span>{" "}
+          <span className="text-fg">{section.schedule.room ?? "room tbc"}</span>
+        </p>
+        <p className="label">{section.capacity} seats</p>
+      </div>
+
+      <div className="mt-4 flex justify-center">
+        <SeatRoom size="hero" available={section.available} capacity={section.capacity} />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line pt-2.5">
+        <p className="num text-micro uppercase tracking-[0.13em] text-muted">
+          {section.course.title}
+        </p>
+        <p className={`num text-caption ${SEAT_TONE[seats]}`}>{section.available} left</p>
+      </div>
+      {time && (
+        <p className="num mt-1 text-micro uppercase tracking-[0.13em] text-muted">{time}</p>
+      )}
+    </aside>
+  );
+}
+
 function ClaimButton({
   section,
   outcome,
@@ -757,7 +861,10 @@ function ClaimButton({
 
   if (registered) {
     return (
-      <span className={`${base} border-avail/35 bg-avail/10 text-avail`}>
+      <span className={`${base} animate-rise border-avail/35 bg-avail/10 text-avail`}>
+        <span aria-hidden className="mr-1 text-[10px] leading-none">
+          ✓
+        </span>
         Registered
       </span>
     );
@@ -831,7 +938,7 @@ function ClaimButton({
       disabled={pending}
       className={`${base} border-accent/40 text-accent hover:border-accent hover:bg-accent/10`}
     >
-      {pending ? "…" : "Claim"}
+      {pending ? "Claiming" : "Claim"}
     </button>
   );
 }

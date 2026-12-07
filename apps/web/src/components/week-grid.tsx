@@ -9,7 +9,7 @@ import {
   blockColumns,
   blockGeometry,
 } from "@/lib/schedule";
-import { creditsOf } from "@/lib/catalogue";
+import { creditsOf, courseHue } from "@/lib/catalogue";
 import type { Section } from "@/lib/types";
 
 const SPAN = GRID_END - GRID_START;
@@ -277,6 +277,7 @@ export function WeekGrid({
                     data-block=""
                     data-day={dayIndex}
                     data-top={geometry!.top}
+                    data-hue={courseHue(section.course.code)}
                     title={`${section.course.code} ${section.course.title} · ${
                       (section.schedule.days ?? []).join("/")
                     } ${section.schedule.start ?? ""}–${section.schedule.end ?? ""} · ${
@@ -287,16 +288,13 @@ export function WeekGrid({
                     } ${section.schedule.start ?? ""} to ${section.schedule.end ?? ""}, ${
                       section.schedule.room ?? "room to be announced"
                     }`}
-                    className="absolute inset-x-[3px] overflow-hidden rounded-[2px] border border-line-strong bg-surface-2 px-1.5 py-1 text-left transition-colors hover:border-fg/40 hover:bg-surface-2/80"
+                    className="hue-block absolute inset-x-[3px] overflow-hidden rounded-[2px] border px-1.5 py-1 text-left transition-colors"
                     style={{
                       top: `${geometry!.top}%`,
                       height: `${geometry!.height}%`,
                     }}
                   >
-                    <span
-                      aria-hidden
-                      className="absolute inset-y-0 left-0 w-[2px] bg-avail/80"
-                    />
+                    <span aria-hidden className="hue-rule absolute inset-y-0 left-0 w-[2px]" />
                     <span className="num block truncate text-micro font-medium text-fg">
                       {section.course.code}
                     </span>
@@ -317,13 +315,12 @@ export function WeekGrid({
                 {ghost?.geometry && ghost.columns.includes(dayIndex) && preview && (
                   <div
                     aria-hidden
+                    data-hue={courseHue(preview.course.code)}
                     title={`${preview.course.code} · would meet here${
                       previewClash ? " — clashes with a section you hold" : ""
                     }`}
                     className={`pointer-events-none absolute inset-x-[3px] overflow-hidden rounded-[2px] border border-dashed px-1.5 py-1 ${
-                      previewClash
-                        ? "border-low/70 bg-low/10 text-low"
-                        : "border-line-strong bg-surface/70 text-muted"
+                      previewClash ? "border-low/70 bg-low/10 text-low" : "hue-wash text-fg"
                     }`}
                     style={{
                       top: `${ghost.geometry.top}%`,

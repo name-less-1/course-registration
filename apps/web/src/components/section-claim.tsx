@@ -77,7 +77,8 @@ export function SectionClaim({
 
   if (registered || done) {
     return (
-      <div className={`${BASE} border-avail/40 bg-avail/10 text-avail`}>
+      <div className={`${BASE} animate-rise border-avail/40 bg-avail/10 text-avail`}>
+        <span aria-hidden className="mr-1 text-[11px]">✓</span>
         Registered
         <span className="mt-1 block text-caption font-normal text-muted">
           This section is in your week.
